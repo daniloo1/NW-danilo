@@ -1,0 +1,281 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  refreshLivePrices,
+  supabase,
+} from '../lib/supabase';
+import { computePortfolioPositions } from '../lib/financeMath';
+import type {
+  Asset,
+  AssetPrice,
+  AssetTransaction,
+  BankAccount,
+  Category,
+  ComputedPosition,
+  Expense,
+  IncomeEntry,
+  MonthlySnapshot,
+  PacPlan,
+  PaymentMethod,
+  RecurringExpense,
+  Subcategory,
+  UserSettings,
+} from '../types/finance';
+
+interface FinanceContextValue {
+  loading: boolean;
+  refreshingPrices: boolean;
+  userId: string | null;
+  settings: UserSettings | null;
+  categories: Category[];
+  subcategories: Subcategory[];
+  paymentMethods: PaymentMethod[];
+  defaultPaymentMethodId: string | null;
+  expenses: Expense[];
+  recurringExpenses: RecurringExpense[];
+  incomes: IncomeEntry[];
+  bankAccounts: BankAccount[];
+  assets: Asset[];
+  assetTransactions: AssetTransaction[];
+  assetPrices: AssetPrice[];
+  pacPlans: PacPlan[];
+  snapshots: MonthlySnapshot[];
+  positions: ComputedPosition[];
+  activePositions: ComputedPosition[];
+  closedPositions: ComputedPosition[];
+  totalLiquidity: number;
+  totalInvestmentsValue: number;
+  totalInvestmentsCost: number;
+  totalNetWorth: number;
+  totalPortfolioPnl: number;
+  totalPortfolioPnlPct: number;
+  totalRealizedPnl: number;
+  lastPriceUpdate: string | null;
+  reloadAll: () => Promise<void>;
+  handleRefreshPrices: () => Promise<{ updated: number; failed: string[] }>;
+  signOut: () => Promise<void>;
+}
+
+const FinanceContext = createContext<FinanceContextValue | undefined>(undefined);
+
+export function FinanceProvider({ children }: { children: React.ReactNode }) {
+  const [userId, setUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshingPrices, setRefreshingPrices] = useState(false);
+
+  const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>([]);
+  const [incomes, setIncomes] = useState<IncomeEntry[]>([]);
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [assetTransactions, setAssetTransactions] = useState<AssetTransaction[]>([]);
+  const [assetPrices, setAssetPrices] = useState<AssetPrice[]>([]);
+  const [pacPlans, setPacPlans] = useState<PacPlan[]>([]);
+  const [snapshots, setSnapshots] = useState<MonthlySnapshot[]>([]);
+
+  const loadDataForUser = useCallback(async (uid: string) => {
+    setLoading(true);
+    try {
+      // Trigger idempotent recurring expenses sync before fetching expenses
+      await supabase.rpc('sync_recurring_expenses');
+
+      const [
+        settingsRes,
+        catsRes,
+        subsRes,
+        pmsRes,
+        expsRes,
+        recRes,
+        incRes,
+        banksRes,
+        assetsRes,
+        txsRes,
+        pricesRes,
+        pacRes,
+        snapsRes,
+      ] = await Promise.all([
+        supabase.from('user_settings').select('*').eq('user_id', uid).maybeSingle(),
+        supabase.from('categories').select('*').order('sort_order', { ascending: true }),
+        supabase.from('subcategories').select('*').order('sort_order', { ascending: true }),
+        supabase.from('payment_methods').select('*').order('name', { ascending: true }),
+        supabase.from('expenses').select('*').order('expense_date', { ascending: false }),
+        supabase.from('recurring_expenses').select('*').order('day_of_month', { ascending: true }),
+        supabase.from('income_entries').select('*').order('year', { ascending: true }).order('month', { ascending: true }),
+        supabase.from('bank_accounts').select('*').order('sort_order', { ascending: true }),
+        supabase.from('assets').select('*').order('name', { ascending: true }),
+        supabase.from('asset_transactions').select('*').order('tx_date', { ascending: false }),
+        supabase.from('asset_prices').select('*'),
+        supabase.from('pac_plans').select('*'),
+        supabase.from('monthly_snapshots').select('*').order('snapshot_month', { ascending: true }),
+      ]);
+
+      setSettings(settingsRes.data as UserSettings | null);
+      setCategories((catsRes.data as Category[]) ?? []);
+      setSubcategories((subsRes.data as Subcategory[]) ?? []);
+      setPaymentMethods((pmsRes.data as PaymentMethod[]) ?? []);
+      setExpenses((expsRes.data as Expense[]) ?? []);
+      setRecurringExpenses((recRes.data as RecurringExpense[]) ?? []);
+      setIncomes((incRes.data as IncomeEntry[]) ?? []);
+      setBankAccounts((banksRes.data as BankAccount[]) ?? []);
+      setAssets((assetsRes.data as Asset[]) ?? []);
+      setAssetTransactions((txsRes.data as AssetTransaction[]) ?? []);
+      setAssetPrices((pricesRes.data as AssetPrice[]) ?? []);
+      setPacPlans((pacRes.data as PacPlan[]) ?? []);
+      setSnapshots((snapsRes.data as MonthlySnapshot[]) ?? []);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
+      const uid = data.session?.user?.id ?? null;
+      setUserId(uid);
+      if (uid) {
+        loadDataForUser(uid);
+      } else {
+        setLoading(false);
+      }
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      const uid = session?.user?.id ?? null;
+      setUserId(uid);
+      if (uid) {
+        loadDataForUser(uid);
+      } else {
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [loadDataForUser]);
+
+  const reloadAll = useCallback(async () => {
+    if (userId) await loadDataForUser(userId);
+  }, [userId, loadDataForUser]);
+
+  const handleRefreshPrices = useCallback(async () => {
+    setRefreshingPrices(true);
+    try {
+      const res = await refreshLivePrices();
+      await reloadAll();
+      return { updated: res.updated, failed: res.failed };
+    } finally {
+      setRefreshingPrices(false);
+    }
+  }, [reloadAll]);
+
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut();
+    setUserId(null);
+  }, []);
+
+  const defaultPaymentMethodId = useMemo(() => {
+    const def =
+      paymentMethods.find((p) => p.is_default && p.is_active) ??
+      paymentMethods.find((p) => p.name.toLowerCase().includes('debito')) ??
+      paymentMethods[0];
+    return def?.id ?? null;
+  }, [paymentMethods]);
+
+  const positions = useMemo(
+    () => computePortfolioPositions(assets, assetTransactions, assetPrices),
+    [assets, assetTransactions, assetPrices],
+  );
+
+  const activePositions = useMemo(
+    () => positions.filter((p) => !p.isClosed),
+    [positions],
+  );
+
+  const closedPositions = useMemo(
+    () => positions.filter((p) => p.isClosed),
+    [positions],
+  );
+
+  const totalLiquidity = useMemo(
+    () => bankAccounts.reduce((acc, b) => acc + Number(b.current_balance), 0),
+    [bankAccounts],
+  );
+
+  const totalInvestmentsValue = useMemo(
+    () => activePositions.reduce((acc, p) => acc + p.marketValueEur, 0),
+    [activePositions],
+  );
+
+  const totalInvestmentsCost = useMemo(
+    () => activePositions.reduce((acc, p) => acc + p.costBasisEur, 0),
+    [activePositions],
+  );
+
+  const totalNetWorth = totalLiquidity + totalInvestmentsValue;
+  const totalPortfolioPnl = totalInvestmentsValue - totalInvestmentsCost;
+  const totalPortfolioPnlPct =
+    totalInvestmentsCost + totalLiquidity > 0
+      ? totalPortfolioPnl / (totalInvestmentsCost + totalLiquidity)
+      : 0;
+  const totalRealizedPnl = useMemo(
+    () => positions.reduce((acc, p) => acc + p.realizedPnlEur, 0),
+    [positions],
+  );
+
+  const lastPriceUpdate = useMemo(() => {
+    if (assetPrices.length === 0) return null;
+    return assetPrices.reduce((latest, p) => (p.updated_at > latest ? p.updated_at : latest), assetPrices[0].updated_at);
+  }, [assetPrices]);
+
+  return (
+    <FinanceContext.Provider
+      value={{
+        loading,
+        refreshingPrices,
+        userId,
+        settings,
+        categories,
+        subcategories,
+        paymentMethods,
+        defaultPaymentMethodId,
+        expenses,
+        recurringExpenses,
+        incomes,
+        bankAccounts,
+        assets,
+        assetTransactions,
+        assetPrices,
+        pacPlans,
+        snapshots,
+        positions,
+        activePositions,
+        closedPositions,
+        totalLiquidity,
+        totalInvestmentsValue,
+        totalInvestmentsCost,
+        totalNetWorth,
+        totalPortfolioPnl,
+        totalPortfolioPnlPct,
+        totalRealizedPnl,
+        lastPriceUpdate,
+        reloadAll,
+        handleRefreshPrices,
+        signOut,
+      }}
+    >
+      {children}
+    </FinanceContext.Provider>
+  );
+}
+
+export function useFinance() {
+  const ctx = useContext(FinanceContext);
+  if (!ctx) throw new Error('useFinance must be used inside FinanceProvider');
+  return ctx;
+}

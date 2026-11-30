@@ -1,0 +1,1134 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowDownCircle,
+  ArrowUpCircle,
+  CheckCircle2,
+  Landmark,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { useFinance } from '../context/FinanceContext';
+import { lookupYahooTicker, supabase } from '../lib/supabase';
+import { calculateSellPreview, formatEur, formatPct, formatQty } from '../lib/financeMath';
+import type { ComputedPosition } from '../types/finance';
+
+export function PortfolioPage() {
+  const {
+    userId,
+    assets,
+    activePositions,
+    closedPositions,
+    assetTransactions,
+    bankAccounts,
+    pacPlans,
+    totalInvestmentsValue,
+    totalInvestmentsCost,
+    totalPortfolioPnl,
+    totalRealizedPnl,
+    totalLiquidity,
+    reloadAll,
+  } = useFinance();
+
+  const [tab, setTab] = useState<'active' | 'closed' | 'log' | 'liquidity'>('active');
+
+  // Add New Asset Modal
+  const [showAddAsset, setShowAddAsset] = useState(false);
+  const [newTicker, setNewTicker] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newType, setNewType] = useState('ETF');
+  const [newCurrency, setNewCurrency] = useState('EUR');
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupPreview, setLookupPreview] = useState<{
+    ticker: string;
+    name: string;
+    currency: string;
+    priceNative: number;
+    priceEur: number;
+  } | null>(null);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+
+  // Buy Modal
+  const [buyAssetId, setBuyAssetId] = useState<string | null>(null);
+  const [buyDate, setBuyDate] = useState(new Date().toISOString().slice(0, 10));
+  const [buyTag, setBuyTag] = useState('PAC');
+  const [buyQty, setBuyQty] = useState('');
+  const [buyUnitPrice, setBuyUnitPrice] = useState('');
+  const [buyNotes, setBuyNotes] = useState('');
+  const [savingTx, setSavingTx] = useState(false);
+
+  // Sell Modal
+  const [sellPos, setSellPos] = useState<ComputedPosition | null>(null);
+  const [sellDate, setSellDate] = useState(new Date().toISOString().slice(0, 10));
+  const [sellQty, setSellQty] = useState('');
+  const [sellUnitPrice, setSellUnitPrice] = useState('');
+  const [sellNotes, setSellNotes] = useState('');
+
+  // Bank Account Manual Edit/Add
+  const [bankEdits, setBankEdits] = useState<Record<string, { balance: string; note: string }>>({});
+  const [newBankName, setNewBankName] = useState('');
+  const [newBankBal, setNewBankBal] = useState('');
+  const [newBankNote, setNewBankNote] = useState('');
+
+  // PAC Plan Add
+  const [pacAssetId, setPacAssetId] = useState('');
+  const [pacAmount, setPacAmount] = useState('');
+  const [pacDay, setPacDay] = useState('23');
+  const [pacBroker, setPacBroker] = useState('');
+
+  const assetMap = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
+
+  const handleLookup = async () => {
+    if (!newTicker.trim()) return;
+    setLookupLoading(true);
+    setLookupError(null);
+    setLookupPreview(null);
+    try {
+      const res = await lookupYahooTicker(newTicker.trim());
+      setLookupPreview(res);
+      if (!newName.trim()) setNewName(res.name);
+      setNewCurrency(res.currency);
+    } catch (err) {
+      setLookupError(err instanceof Error ? err.message : 'Ticker non trovato');
+    } finally {
+      setLookupLoading(false);
+    }
+  };
+
+  const handleCreateAsset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userId || !newName.trim() || !newTicker.trim()) return;
+    const { data: created, error } = await supabase
+      .from('assets')
+      .insert({
+        user_id: userId,
+        name: newName.trim(),
+        ticker_yahoo: newTicker.trim().toUpperCase(),
+        asset_type: newType,
+        quote_currency: newCurrency,
+        status: 'active',
+      })
+      .select()
+      .single();
+    if (error) {
+      alert(error.message);
+      return;
+    }
+    if (lookupPreview && created) {
+      await supabase.from('asset_prices').upsert({
+        asset_id: created.id,
+        user_id: userId,
+        price_native: lookupPreview.priceNative,
+        currency: lookupPreview.currency,
+        price_eur: lookupPreview.priceEur,
+        fx_rate_to_eur: 1,
+        updated_at: new Date().toISOString(),
+      });
+    }
+    setShowAddAsset(false);
+    setNewTicker('');
+    setNewName('');
+    setLookupPreview(null);
+    await reloadAll();
+    if (created) {
+      openBuyModal(created.id, lookupPreview?.priceEur);
+    }
+  };
+
+  const openBuyModal = (assetId: string, suggestedPrice?: number) => {
+    setBuyAssetId(assetId);
+    const pos = activePositions.find((p) => p.asset.id === assetId);
+    setBuyUnitPrice(
+      suggestedPrice
+        ? String(suggestedPrice)
+        : pos
+        ? String(pos.livePriceEur)
+        : '',
+    );
+    setBuyQty('');
+    setBuyNotes('');
+  };
+
+  const handleConfirmBuy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userId || !buyAssetId) return;
+    const q = parseFloat(buyQty.replace(',', '.'));
+    const u = parseFloat(buyUnitPrice.replace(',', '.'));
+    if (!(q > 0) || !(u >= 0)) return;
+    setSavingTx(true);
+    try {
+      const { error } = await supabase.from('asset_transactions').insert({
+        user_id: userId,
+        asset_id: buyAssetId,
+        tx_date: buyDate,
+        tx_type: 'BUY',
+        tag: buyTag,
+        quantity: q,
+        unit_price_eur: u,
+        total_amount_eur: Number((q * u).toFixed(4)),
+        notes: buyNotes.trim() || null,
+      });
+      if (error) throw error;
+      // Ensure asset status is active
+      await supabase.from('assets').update({ status: 'active' }).eq('id', buyAssetId);
+      setBuyAssetId(null);
+      await reloadAll();
+    } finally {
+      setSavingTx(false);
+    }
+  };
+
+  const openSellModal = (pos: ComputedPosition) => {
+    setSellPos(pos);
+    setSellQty(String(pos.quantity));
+    setSellUnitPrice(String(pos.livePriceEur));
+    setSellNotes('');
+  };
+
+  const sellPreview = useMemo(() => {
+    if (!sellPos) return null;
+    const q = parseFloat(sellQty.replace(',', '.')) || 0;
+    const p = parseFloat(sellUnitPrice.replace(',', '.')) || 0;
+    return calculateSellPreview(sellPos.quantity, sellPos.avgCostEur, q, p);
+  }, [sellPos, sellQty, sellUnitPrice]);
+
+  const handleConfirmSell = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userId || !sellPos || !sellPreview || sellPreview.validSellQty <= 0) return;
+    setSavingTx(true);
+    try {
+      const unitP = parseFloat(sellUnitPrice.replace(',', '.')) || 0;
+      const { error } = await supabase.from('asset_transactions').insert({
+        user_id: userId,
+        asset_id: sellPos.asset.id,
+        tx_date: sellDate,
+        tx_type: 'SELL',
+        tag: sellPreview.isFullExit ? 'Full Exit' : 'Partial Sell',
+        quantity: sellPreview.validSellQty,
+        unit_price_eur: unitP,
+        total_amount_eur: Number(sellPreview.proceedsEur.toFixed(4)),
+        realized_pnl_eur: Number(sellPreview.realizedPnlEur.toFixed(4)),
+        notes: sellNotes.trim() || null,
+      });
+      if (error) throw error;
+
+      if (sellPreview.isFullExit) {
+        await supabase.from('assets').update({ status: 'closed' }).eq('id', sellPos.asset.id);
+      }
+      setSellPos(null);
+      await reloadAll();
+    } finally {
+      setSavingTx(false);
+    }
+  };
+
+  const handleDeleteTx = async (txId: string, assetId: string) => {
+    if (!confirm('Eliminare questo movimento dal registro?')) return;
+    await supabase.from('asset_transactions').delete().eq('id', txId);
+    // Re-evaluate whether asset still has positive quantity after deletion
+    const remaining = assetTransactions.filter((t) => t.id !== txId && t.asset_id === assetId);
+    const netQty = remaining.reduce(
+      (acc, t) => acc + (t.tx_type === 'BUY' ? Number(t.quantity) : -Number(t.quantity)),
+      0,
+    );
+    await supabase
+      .from('assets')
+      .update({ status: netQty > 1e-8 ? 'active' : 'closed' })
+      .eq('id', assetId);
+    await reloadAll();
+  };
+
+  const handleSaveBank = async (bankId: string) => {
+    const edit = bankEdits[bankId];
+    if (!edit) return;
+    const bal = parseFloat(edit.balance.replace(',', '.'));
+    if (isNaN(bal)) return;
+    await supabase
+      .from('bank_accounts')
+      .update({
+        current_balance: bal,
+        note: edit.note.trim() || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', bankId);
+    await reloadAll();
+  };
+
+  const handleAddBank = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userId || !newBankName.trim()) return;
+    const bal = parseFloat(newBankBal.replace(',', '.')) || 0;
+    await supabase.from('bank_accounts').insert({
+      user_id: userId,
+      name: newBankName.trim(),
+      current_balance: bal,
+      note: newBankNote.trim() || null,
+      sort_order: bankAccounts.length,
+    });
+    setNewBankName('');
+    setNewBankBal('');
+    setNewBankNote('');
+    await reloadAll();
+  };
+
+  const handleAddPac = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userId || !pacAssetId || !pacAmount) return;
+    await supabase.from('pac_plans').upsert(
+      {
+        user_id: userId,
+        asset_id: pacAssetId,
+        monthly_amount_eur: parseFloat(pacAmount.replace(',', '.')),
+        execution_day: Number(pacDay) || 23,
+        broker_note: pacBroker.trim() || null,
+        is_active: true,
+      },
+      { onConflict: 'user_id,asset_id' },
+    );
+    setPacAmount('');
+    setPacBroker('');
+    await reloadAll();
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white tracking-tight">Portafoglio &amp; PAC</h1>
+          <p className="text-sm text-slate-400">
+            Gestione scalabile degli asset: aggiungi nuovi strumenti, registra acquisti o vendi parzialmente/totalmente
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAddAsset(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            Nuovo Asset
+          </button>
+          {activePositions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => openBuyModal(activePositions[0].asset.id)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 px-4 py-2 text-sm font-semibold text-emerald-300 cursor-pointer"
+            >
+              <ArrowUpCircle className="h-4 w-4" />
+              Registra Acquisto
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
+          <div className="text-xs text-slate-400">Valore Investimenti Live</div>
+          <div className="text-xl font-bold text-white mt-1">{formatEur(totalInvestmentsValue)}</div>
+        </div>
+        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
+          <div className="text-xs text-slate-400">Costo di Carico Residuo</div>
+          <div className="text-xl font-bold text-slate-200 mt-1">{formatEur(totalInvestmentsCost)}</div>
+        </div>
+        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
+          <div className="text-xs text-slate-400">P&amp;L Aperto (Non Realizzato)</div>
+          <div
+            className={`text-xl font-bold mt-1 ${
+              totalPortfolioPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'
+            }`}
+          >
+            {totalPortfolioPnl >= 0 ? '+' : ''}
+            {formatEur(totalPortfolioPnl)} ({formatPct(totalInvestmentsCost > 0 ? totalPortfolioPnl / totalInvestmentsCost : 0)})
+          </div>
+        </div>
+        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
+          <div className="text-xs text-slate-400">P&amp;L Realizzato (Vendite)</div>
+          <div
+            className={`text-xl font-bold mt-1 ${
+              totalRealizedPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'
+            }`}
+          >
+            {totalRealizedPnl >= 0 ? '+' : ''}
+            {formatEur(totalRealizedPnl)}
+          </div>
+        </div>
+      </div>
+
+      {/* Sub-navigation tabs */}
+      <div className="flex flex-wrap gap-1 rounded-xl bg-slate-900 border border-slate-800 p-1 w-fit">
+        {[
+          { id: 'active', label: `Posizioni Attive (${activePositions.length})` },
+          { id: 'closed', label: `Posizioni Chiuse (${closedPositions.length})` },
+          { id: 'log', label: `Registro Movimenti (${assetTransactions.length})` },
+          { id: 'liquidity', label: 'Liquidità & Piano PAC' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id as typeof tab)}
+            className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer ${
+              tab === t.id ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'active' && (
+        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-slate-800 text-xs text-slate-400">
+                  <th className="pb-3 pr-3 min-w-[180px]">Strumento</th>
+                  <th className="pb-3 px-2.5 whitespace-nowrap">Ticker</th>
+                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">Quote</th>
+                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">PMC (€)</th>
+                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">Prezzo Live</th>
+                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">Carico (€)</th>
+                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">Valore Live</th>
+                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">P&amp;L</th>
+                  <th className="pb-3 pl-2.5 text-right whitespace-nowrap">Azioni</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {activePositions.map((pos) => (
+                  <tr key={pos.asset.id} className="hover:bg-slate-800/30">
+                    <td className="py-3 pr-3">
+                      <div className="font-semibold text-white">{pos.asset.name}</div>
+                      <div className="text-[11px] text-slate-400">{pos.asset.asset_type}</div>
+                    </td>
+                    <td className="py-3 px-2.5 font-mono text-xs text-indigo-300 whitespace-nowrap">
+                      {pos.asset.ticker_yahoo}
+                    </td>
+                    <td className="py-3 px-2.5 text-right font-mono text-slate-200 whitespace-nowrap">
+                      {formatQty(pos.quantity)}
+                    </td>
+                    <td className="py-3 px-2.5 text-right font-mono text-slate-300 whitespace-nowrap">
+                      {formatEur(pos.avgCostEur)}
+                    </td>
+                    <td className="py-3 px-2.5 text-right font-mono text-white whitespace-nowrap">
+                      <div>{formatEur(pos.livePriceEur)}</div>
+                      {pos.currency !== 'EUR' && (
+                        <div className="text-[10px] text-slate-500">
+                          {pos.priceNative.toFixed(2)} {pos.currency}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3 px-2.5 text-right font-mono text-slate-400 whitespace-nowrap">
+                      {formatEur(pos.costBasisEur)}
+                    </td>
+                    <td className="py-3 px-2.5 text-right font-mono font-semibold text-white whitespace-nowrap">
+                      {formatEur(pos.marketValueEur)}
+                    </td>
+                    <td
+                      className={`py-3 px-2.5 text-right font-mono whitespace-nowrap ${
+                        pos.unrealizedPnlEur >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      <div>
+                        {pos.unrealizedPnlEur >= 0 ? '+' : ''}
+                        {formatEur(pos.unrealizedPnlEur)}
+                      </div>
+                      <div className="text-[11px]">{formatPct(pos.unrealizedPnlPct)}</div>
+                    </td>
+                    <td className="py-3 pl-2.5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openBuyModal(pos.asset.id)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 px-2.5 py-1 text-xs font-medium text-emerald-300 cursor-pointer"
+                        >
+                          <ArrowUpCircle className="h-3.5 w-3.5" />
+                          Compra
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openSellModal(pos)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 px-2.5 py-1 text-xs font-medium text-rose-300 cursor-pointer"
+                        >
+                          <ArrowDownCircle className="h-3.5 w-3.5" />
+                          Vendi
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'closed' && (
+        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+          {closedPositions.length === 0 ? (
+            <div className="text-center py-10 text-sm text-slate-400">
+              Nessuna posizione chiusa al momento. Quando vendi il 100% di un asset, apparirà qui con il totale del P&amp;L realizzato.
+            </div>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-800 text-xs text-slate-400">
+                  <th className="pb-2.5">Strumento</th>
+                  <th className="pb-2.5">Ticker</th>
+                  <th className="pb-2.5 text-right">Plusvalenza / Minusvalenza Realizzata</th>
+                  <th className="pb-2.5 text-right">Azioni</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {closedPositions.map((pos) => (
+                  <tr key={pos.asset.id}>
+                    <td className="py-3 font-medium text-white">{pos.asset.name}</td>
+                    <td className="py-3 font-mono text-xs text-slate-400">{pos.asset.ticker_yahoo}</td>
+                    <td
+                      className={`py-3 text-right font-mono font-semibold ${
+                        pos.realizedPnlEur >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {pos.realizedPnlEur >= 0 ? '+' : ''}
+                      {formatEur(pos.realizedPnlEur)}
+                    </td>
+                    <td className="py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openBuyModal(pos.asset.id)}
+                        className="rounded-lg bg-indigo-500/20 border border-indigo-500/30 px-3 py-1 text-xs font-medium text-indigo-300 cursor-pointer"
+                      >
+                        Riacquista
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {tab === 'log' && (
+        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 overflow-x-auto">
+          <table className="w-full text-left text-xs sm:text-sm">
+            <thead>
+              <tr className="border-b border-slate-800 text-xs text-slate-400">
+                <th className="pb-2.5">Data</th>
+                <th className="pb-2.5">Tipo</th>
+                <th className="pb-2.5">Asset</th>
+                <th className="pb-2.5">Tag</th>
+                <th className="pb-2.5 text-right">Quantità</th>
+                <th className="pb-2.5 text-right">Prezzo</th>
+                <th className="pb-2.5 text-right">Totale</th>
+                <th className="pb-2.5 text-right">P&amp;L Real.</th>
+                <th className="pb-2.5 text-right">Elimina</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {assetTransactions.map((tx) => (
+                <tr key={tx.id} className="hover:bg-slate-800/30">
+                  <td className="py-2.5 font-mono text-xs text-slate-300">{tx.tx_date}</td>
+                  <td className="py-2.5">
+                    <span
+                      className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                        tx.tx_type === 'BUY'
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : 'bg-rose-500/15 text-rose-300'
+                      }`}
+                    >
+                      {tx.tx_type}
+                    </span>
+                  </td>
+                  <td className="py-2.5 font-medium text-white">
+                    {assetMap.get(tx.asset_id)?.name ?? '—'}
+                  </td>
+                  <td className="py-2.5 text-xs text-slate-400">{tx.tag ?? '—'}</td>
+                  <td className="py-2.5 text-right font-mono text-slate-200">
+                    {formatQty(tx.quantity)}
+                  </td>
+                  <td className="py-2.5 text-right font-mono text-slate-400">
+                    {formatEur(tx.unit_price_eur)}
+                  </td>
+                  <td className="py-2.5 text-right font-mono text-white">
+                    {formatEur(tx.total_amount_eur)}
+                  </td>
+                  <td
+                    className={`py-2.5 text-right font-mono text-xs ${
+                      (tx.realized_pnl_eur ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {tx.realized_pnl_eur !== null ? formatEur(tx.realized_pnl_eur) : '—'}
+                  </td>
+                  <td className="py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTx(tx.id, tx.asset_id)}
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === 'liquidity' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Manual Liquidity Accounts */}
+          <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                <Landmark className="h-4 w-4 text-sky-400" />
+                Conti Bancari &amp; Liquidità (Manuale)
+              </h2>
+              <span className="text-sm font-bold text-sky-300 font-mono">
+                {formatEur(totalLiquidity)}
+              </span>
+            </div>
+            <div className="space-y-3">
+              {bankAccounts.map((bank) => {
+                const edit = bankEdits[bank.id] ?? {
+                  balance: String(bank.current_balance),
+                  note: bank.note ?? '',
+                };
+                return (
+                  <div
+                    key={bank.id}
+                    className="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-white text-sm">{bank.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveBank(bank.id)}
+                        className="rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/30 px-3 py-1 text-xs font-medium text-sky-300 cursor-pointer"
+                      >
+                        Salva saldo
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={edit.balance}
+                        onChange={(e) =>
+                          setBankEdits((prev) => ({
+                            ...prev,
+                            [bank.id]: { ...edit, balance: e.target.value },
+                          }))
+                        }
+                        className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-sm text-white font-mono"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Nota (es. 4% lordo)"
+                        value={edit.note}
+                        onChange={(e) =>
+                          setBankEdits((prev) => ({
+                            ...prev,
+                            [bank.id]: { ...edit, note: e.target.value },
+                          }))
+                        }
+                        className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <form onSubmit={handleAddBank} className="pt-2 border-t border-slate-800 flex flex-wrap gap-2">
+              <input
+                type="text"
+                placeholder="Nuovo conto"
+                value={newBankName}
+                onChange={(e) => setNewBankName(e.target.value)}
+                className="flex-1 min-w-[120px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-white"
+              />
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Saldo €"
+                value={newBankBal}
+                onChange={(e) => setNewBankBal(e.target.value)}
+                className="w-28 rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-white font-mono"
+              />
+              <input
+                type="text"
+                placeholder="Nota"
+                value={newBankNote}
+                onChange={(e) => setNewBankNote(e.target.value)}
+                className="flex-1 min-w-[120px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-white"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+              >
+                + Conto
+              </button>
+            </form>
+          </div>
+
+          {/* PAC Monthly Plan */}
+          <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-white">Piano PAC Mensile Programmato</h2>
+              <span className="text-sm font-bold text-indigo-300 font-mono">
+                {formatEur(
+                  pacPlans.filter((p) => p.is_active).reduce((a, p) => a + Number(p.monthly_amount_eur), 0),
+                )}
+                /mese
+              </span>
+            </div>
+            <div className="space-y-2">
+              {pacPlans.map((plan) => {
+                const pos = activePositions.find((p) => p.asset.id === plan.asset_id);
+                const estQuotes = pos && pos.livePriceEur > 0 ? plan.monthly_amount_eur / pos.livePriceEur : 0;
+                return (
+                  <div
+                    key={plan.id}
+                    className="flex items-center justify-between rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-xs"
+                  >
+                    <div>
+                      <div className="font-semibold text-white">
+                        {assetMap.get(plan.asset_id)?.name ?? 'Asset'}
+                      </div>
+                      <div className="text-slate-400">
+                        Giorno {plan.execution_day} • {plan.broker_note ?? 'Mensile'} • ~
+                        {estQuotes.toFixed(3)} quote
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono font-bold text-indigo-300">
+                        {formatEur(plan.monthly_amount_eur)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await supabase.from('pac_plans').delete().eq('id', plan.id);
+                          await reloadAll();
+                        }}
+                        className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <form onSubmit={handleAddPac} className="pt-2 border-t border-slate-800 flex flex-wrap gap-2">
+              <select
+                value={pacAssetId}
+                onChange={(e) => setPacAssetId(e.target.value)}
+                className="flex-1 min-w-[140px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-white"
+              >
+                <option value="">Scegli asset...</option>
+                {assets.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                step="1"
+                placeholder="€/mese"
+                value={pacAmount}
+                onChange={(e) => setPacAmount(e.target.value)}
+                className="w-24 rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-white font-mono"
+              />
+              <input
+                type="number"
+                min="1"
+                max="31"
+                placeholder="Giorno"
+                value={pacDay}
+                onChange={(e) => setPacDay(e.target.value)}
+                className="w-16 rounded-xl bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs text-white font-mono"
+              />
+              <input
+                type="text"
+                placeholder="Nota"
+                value={pacBroker}
+                onChange={(e) => setPacBroker(e.target.value)}
+                className="w-28 rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-white"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+              >
+                Salva PAC
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Add New Asset */}
+      {showAddAsset && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateAsset}
+            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4"
+          >
+            <h3 className="text-lg font-bold text-white">Aggiungi Nuovo Asset</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">
+                  Ticker Yahoo Finance (es. VWCE.DE, AAPL, BTC-EUR)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={newTicker}
+                    onChange={(e) => setNewTicker(e.target.value)}
+                    placeholder="Es. VWCE.DE"
+                    className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white uppercase font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleLookup}
+                    disabled={lookupLoading}
+                    className="rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-2 text-xs font-medium text-white flex items-center gap-1 cursor-pointer"
+                  >
+                    <Search className="h-3.5 w-3.5" />
+                    {lookupLoading ? '...' : 'Verifica'}
+                  </button>
+                </div>
+              </div>
+
+              {lookupPreview && (
+                <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 text-xs text-emerald-200 flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <div>
+                    Trovato: <strong>{lookupPreview.name}</strong> — Prezzo live:{' '}
+                    <strong>{formatEur(lookupPreview.priceEur)}</strong> ({lookupPreview.currency})
+                  </div>
+                </div>
+              )}
+              {lookupError && (
+                <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-2.5 text-xs text-rose-300">
+                  {lookupError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Nome Strumento</label>
+                <input
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Es. Vanguard FTSE All-World (VWCE)"
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Tipologia</label>
+                  <select
+                    value={newType}
+                    onChange={(e) => setNewType(e.target.value)}
+                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  >
+                    {['ETF', 'ETC', 'Azione', 'Crypto', 'Oro', 'Obbligazione'].map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Valuta nativa</label>
+                  <select
+                    value={newCurrency}
+                    onChange={(e) => setNewCurrency(e.target.value)}
+                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  >
+                    {['EUR', 'USD', 'GBP'].map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAddAsset(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 text-sm text-slate-300 cursor-pointer"
+              >
+                Annulla
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-indigo-500 text-sm font-semibold text-white cursor-pointer"
+              >
+                Crea &amp; Acquista
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Register BUY */}
+      {buyAssetId && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmBuy}
+            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4"
+          >
+            <h3 className="text-lg font-bold text-white flex items-center gap-2">
+              <ArrowUpCircle className="h-5 w-5 text-emerald-400" />
+              Registra Acquisto
+            </h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Strumento</label>
+                <select
+                  value={buyAssetId}
+                  onChange={(e) => setBuyAssetId(e.target.value)}
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                >
+                  {assets.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Data</label>
+                  <input
+                    type="date"
+                    required
+                    value={buyDate}
+                    onChange={(e) => setBuyDate(e.target.value)}
+                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Tag</label>
+                  <select
+                    value={buyTag}
+                    onChange={(e) => setBuyTag(e.target.value)}
+                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  >
+                    {['PAC', 'Single Buy', 'Roundup (TR)', 'Saveback (TR)'].map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Quantità / Quote</label>
+                  <input
+                    type="number"
+                    step="0.00000001"
+                    min="0"
+                    required
+                    value={buyQty}
+                    onChange={(e) => setBuyQty(e.target.value)}
+                    placeholder="Es. 2"
+                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Prezzo unitario (€)</label>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    min="0"
+                    required
+                    value={buyUnitPrice}
+                    onChange={(e) => setBuyUnitPrice(e.target.value)}
+                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  />
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-300 flex justify-between">
+                <span>Controvalore operazione:</span>
+                <strong className="text-white font-mono">
+                  {formatEur(
+                    (parseFloat(buyQty.replace(',', '.')) || 0) *
+                      (parseFloat(buyUnitPrice.replace(',', '.')) || 0),
+                  )}
+                </strong>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Note</label>
+                <input
+                  type="text"
+                  value={buyNotes}
+                  onChange={(e) => setBuyNotes(e.target.value)}
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setBuyAssetId(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 text-sm text-slate-300 cursor-pointer"
+              >
+                Annulla
+              </button>
+              <button
+                type="submit"
+                disabled={savingTx}
+                className="px-4 py-2 rounded-xl bg-emerald-500 text-sm font-semibold text-white cursor-pointer"
+              >
+                Conferma Acquisto
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Register SELL (Partial or 100% Full Exit) */}
+      {sellPos && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmSell}
+            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4"
+          >
+            <h3 className="text-lg font-bold text-white flex items-center gap-2">
+              <ArrowDownCircle className="h-5 w-5 text-rose-400" />
+              Vendi / Riduci: {sellPos.asset.name}
+            </h3>
+            <div className="text-xs text-slate-400">
+              Quote disponibili: <strong className="text-white">{formatQty(sellPos.quantity)}</strong> •
+              PMC attuale: <strong className="text-white">{formatEur(sellPos.avgCostEur)}</strong>
+            </div>
+
+            <div className="flex gap-2">
+              {[
+                { label: '25%', frac: 0.25 },
+                { label: '50%', frac: 0.5 },
+                { label: '75%', frac: 0.75 },
+                { label: '100% (Tutto)', frac: 1 },
+              ].map((b) => (
+                <button
+                  key={b.label}
+                  type="button"
+                  onClick={() => setSellQty(String(Number((sellPos.quantity * b.frac).toFixed(8))))}
+                  className="flex-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 py-1.5 text-xs text-slate-200 cursor-pointer"
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Data Vendita</label>
+                <input
+                  type="date"
+                  required
+                  value={sellDate}
+                  onChange={(e) => setSellDate(e.target.value)}
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Quote da vendere</label>
+                  <input
+                    type="number"
+                    step="0.00000001"
+                    min="0"
+                    max={sellPos.quantity}
+                    required
+                    value={sellQty}
+                    onChange={(e) => setSellQty(e.target.value)}
+                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Prezzo vendita (€)</label>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    min="0"
+                    required
+                    value={sellUnitPrice}
+                    onChange={(e) => setSellUnitPrice(e.target.value)}
+                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              {sellPreview && (
+                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs space-y-1.5">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Ricavato lordo:</span>
+                    <span className="font-mono text-white">{formatEur(sellPreview.proceedsEur)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">P&amp;L Realizzato:</span>
+                    <span
+                      className={`font-mono font-semibold ${
+                        sellPreview.realizedPnlEur >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {sellPreview.realizedPnlEur >= 0 ? '+' : ''}
+                      {formatEur(sellPreview.realizedPnlEur)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Quote residue dopo vendita:</span>
+                    <span className="font-mono text-slate-200">
+                      {formatQty(sellPreview.remainingQty)}{' '}
+                      {sellPreview.isFullExit && '(Posizione verrà chiusa)'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Note</label>
+                <input
+                  type="text"
+                  value={sellNotes}
+                  onChange={(e) => setSellNotes(e.target.value)}
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setSellPos(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 text-sm text-slate-300 cursor-pointer"
+              >
+                Annulla
+              </button>
+              <button
+                type="submit"
+                disabled={savingTx || !sellPreview || sellPreview.validSellQty <= 0}
+                className="px-4 py-2 rounded-xl bg-rose-500 text-sm font-semibold text-white cursor-pointer disabled:opacity-50"
+              >
+                {sellPreview?.isFullExit ? 'Chiudi Posizione (100%)' : 'Conferma Vendita'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

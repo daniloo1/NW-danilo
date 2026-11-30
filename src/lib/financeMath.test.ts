@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildExpenseMatrix,
+  calculateSellPreview,
+  computePortfolioPositions,
+} from './financeMath';
+import type { Asset, AssetPrice, AssetTransaction, Category, Expense, Subcategory } from '../types/finance';
+
+describe('computePortfolioPositions & scalable buy/sell logic', () => {
+  const baseAsset: Asset = {
+    id: 'asset-1',
+    user_id: 'u1',
+    name: 'IWDA',
+    ticker_yahoo: 'IWDA.AS',
+    ticker_gf: 'AMS:IWDA',
+    asset_type: 'ETF',
+    quote_currency: 'EUR',
+    status: 'active',
+    notes: null,
+    created_at: '2026-01-01T00:00:00Z',
+  };
+
+  const prices: AssetPrice[] = [
+    {
+      asset_id: 'asset-1',
+      user_id: 'u1',
+      price_native: 130,
+      currency: 'EUR',
+      price_eur: 130,
+      fx_rate_to_eur: 1,
+      updated_at: '2026-11-30T10:00:00Z',
+    },
+  ];
+
+  it('computes weighted average cost across multiple buys, preserves PMC on partial sell, and closes at 0', () => {
+    const txs: AssetTransaction[] = [
+      {
+        id: 't1',
+        user_id: 'u1',
+        asset_id: 'asset-1',
+        tx_date: '2026-01-10',
+        tx_type: 'BUY',
+        tag: 'PAC',
+        quantity: 10,
+        unit_price_eur: 100,
+        total_amount_eur: 1000,
+        realized_pnl_eur: null,
+        notes: null,
+        created_at: '2026-01-10T00:00:00Z',
+      },
+      {
+        id: 't2',
+        user_id: 'u1',
+        asset_id: 'asset-1',
+        tx_date: '2026-02-10',
+        tx_type: 'BUY',
+        tag: 'PAC',
+        quantity: 10,
+        unit_price_eur: 120,
+        total_amount_eur: 1200,
+        realized_pnl_eur: null,
+        notes: null,
+        created_at: '2026-02-10T00:00:00Z',
+      },
+      {
+        id: 't3',
+        user_id: 'u1',
+        asset_id: 'asset-1',
+        tx_date: '2026-03-10',
+        tx_type: 'SELL',
+        tag: 'Partial Sell',
+        quantity: 5,
+        unit_price_eur: 130,
+        total_amount_eur: 650,
+        realized_pnl_eur: 100,
+        notes: null,
+        created_at: '2026-03-10T00:00:00Z',
+      },
+    ];
+
+    const [pos] = computePortfolioPositions([baseAsset], txs, prices);
+    expect(pos.quantity).toBe(15);
+    expect(pos.avgCostEur).toBeCloseTo(110, 4);
+    expect(pos.costBasisEur).toBeCloseTo(1650, 4);
+    expect(pos.marketValueEur).toBeCloseTo(1950, 4);
+    expect(pos.unrealizedPnlEur).toBeCloseTo(300, 4);
+    expect(pos.realizedPnlEur).toBeCloseTo(100, 4);
+    expect(pos.isClosed).toBe(false);
+
+    // Sell remaining 15 shares
+    const preview = calculateSellPreview(pos.quantity, pos.avgCostEur, 15, 130);
+    expect(preview.isFullExit).toBe(true);
+    expect(preview.realizedPnlEur).toBeCloseTo(300, 4);
+
+    const fullCloseTxs: AssetTransaction[] = [
+      ...txs,
+      {
+        id: 't4',
+        user_id: 'u1',
+        asset_id: 'asset-1',
+        tx_date: '2026-04-01',
+        tx_type: 'SELL',
+        tag: 'Full Exit',
+        quantity: 15,
+        unit_price_eur: 130,
+        total_amount_eur: 1950,
+        realized_pnl_eur: 300,
+        notes: null,
+        created_at: '2026-04-01T00:00:00Z',
+      },
+    ];
+    const [closedPos] = computePortfolioPositions([baseAsset], fullCloseTxs, prices);
+    expect(closedPos.quantity).toBe(0);
+    expect(closedPos.costBasisEur).toBe(0);
+    expect(closedPos.realizedPnlEur).toBeCloseTo(400, 4);
+    expect(closedPos.isClosed).toBe(true);
+  });
+});
+
+describe('buildExpenseMatrix', () => {
+  it('aggregates expenses by category and subcategory across 12 months', () => {
+    const cats: Category[] = [
+      { id: 'c1', user_id: 'u1', name: 'Cibo', color: '#10b981', sort_order: 0, is_active: true },
+    ];
+    const subs: Subcategory[] = [
+      { id: 's1', user_id: 'u1', category_id: 'c1', name: 'Ristoranti', sort_order: 0, is_active: true },
+      { id: 's2', user_id: 'u1', category_id: 'c1', name: 'Supermercato', sort_order: 1, is_active: true },
+    ];
+    const exps: Expense[] = [
+      {
+        id: 'e1',
+        user_id: 'u1',
+        expense_date: '2026-04-17',
+        category_id: 'c1',
+        subcategory_id: 's1',
+        payment_method_id: null,
+        amount: 27,
+        notes: null,
+        recurring_expense_id: null,
+        occurrence_month: null,
+        created_at: '',
+      },
+      {
+        id: 'e2',
+        user_id: 'u1',
+        expense_date: '2026-11-12',
+        category_id: 'c1',
+        subcategory_id: 's2',
+        payment_method_id: null,
+        amount: 14,
+        notes: null,
+        recurring_expense_id: null,
+        occurrence_month: null,
+        created_at: '',
+      },
+    ];
+
+    const matrix = buildExpenseMatrix(exps, cats, subs, 2026);
+    expect(matrix.grandTotal).toBe(41);
+    expect(matrix.monthlyTotals[3]).toBe(27); // April (index 3)
+    expect(matrix.monthlyTotals[10]).toBe(14); // November (index 10)
+    expect(matrix.rows[0].subcategories[0].total).toBe(27);
+    expect(matrix.rows[0].subcategories[1].total).toBe(14);
+  });
+});
