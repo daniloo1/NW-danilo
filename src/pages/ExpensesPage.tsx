@@ -580,7 +580,7 @@ export function ExpensesPage() {
         <div className="space-y-6">
           <form
             onSubmit={handleAddRecurring}
-            className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4"
+            className="lg-card p-5 space-y-4"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
@@ -595,7 +595,7 @@ export function ExpensesPage() {
               <button
                 type="button"
                 onClick={syncRecurringNow}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 cursor-pointer"
+                className="lg-btn lg-btn-secondary px-3 py-1.5 text-xs"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Controlla &amp; Genera Scadute
@@ -611,31 +611,23 @@ export function ExpensesPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Categoria</label>
-                <select
+                <LiquidSelect
                   value={recCatId}
-                  onChange={(e) => setRecCatId(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setRecCatId}
+                  size="sm"
+                  options={categories.map((c) => ({ value: c.id, label: c.name, color: c.color }))}
+                />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Sottocategoria</label>
-                <select
+                <LiquidSelect
                   value={recSubId}
-                  onChange={(e) => setRecSubId(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                >
-                  {recSubcategories.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setRecSubId}
+                  disabled={recSubcategories.length === 0}
+                  placeholder="Nessuna"
+                  size="sm"
+                  options={recSubcategories.map((s) => ({ value: s.id, label: s.name }))}
+                />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Importo Mensile (€)</label>
@@ -647,22 +639,17 @@ export function ExpensesPage() {
                   placeholder="Es. 259.00"
                   value={recAmount}
                   onChange={(e) => setRecAmount(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="lg-input w-full px-3 py-2 text-sm font-mono"
                 />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Metodo di pagamento</label>
-                <select
+                <LiquidSelect
                   value={recPmId}
-                  onChange={(e) => setRecPmId(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                >
-                  {paymentMethods.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setRecPmId}
+                  size="sm"
+                  options={paymentMethods.map((p) => ({ value: p.id, label: p.name }))}
+                />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Giorno del mese (1–31)</label>
@@ -673,7 +660,7 @@ export function ExpensesPage() {
                   required
                   value={recDay}
                   onChange={(e) => setRecDay(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="lg-input w-full px-3 py-2 text-sm font-mono"
                 />
               </div>
               <div>
@@ -683,7 +670,7 @@ export function ExpensesPage() {
                   required
                   value={recStart}
                   onChange={(e) => setRecStart(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  className="lg-input w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
@@ -694,7 +681,7 @@ export function ExpensesPage() {
                   type="date"
                   value={recEnd}
                   onChange={(e) => setRecEnd(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  className="lg-input w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
@@ -705,12 +692,12 @@ export function ExpensesPage() {
                     placeholder="Es. Rata auto, iCloud..."
                     value={recNotes}
                     onChange={(e) => setRecNotes(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                    className="lg-input w-full px-3 py-2 text-sm"
                   />
                   <button
                     type="submit"
                     disabled={savingRec}
-                    className="shrink-0 rounded-xl bg-indigo-500 hover:bg-indigo-600 px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+                    className="lg-btn lg-btn-primary shrink-0 px-4 py-2 text-sm"
                   >
                     Attiva
                   </button>
@@ -812,7 +799,7 @@ export function ExpensesPage() {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleUpdateExpense}
-            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4"
+            className="lg-popover w-full max-w-md rounded-2xl p-6 space-y-4"
           >
             <h3 className="text-lg font-bold text-white">Modifica Spesa</h3>
             <div className="space-y-3">
@@ -822,15 +809,14 @@ export function ExpensesPage() {
                   type="date"
                   value={editingExp.expense_date}
                   onChange={(e) => setEditingExp({ ...editingExp, expense_date: e.target.value })}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  className="lg-input w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Categoria</label>
-                <select
+                <LiquidSelect
                   value={editingExp.category_id}
-                  onChange={(e) => {
-                    const nextCat = e.target.value;
+                  onChange={(nextCat) => {
                     const firstSub = subcategories.find((s) => s.category_id === nextCat);
                     setEditingExp({
                       ...editingExp,
@@ -838,48 +824,34 @@ export function ExpensesPage() {
                       subcategory_id: firstSub?.id ?? null,
                     });
                   }}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  size="md"
+                  options={categories.map((c) => ({ value: c.id, label: c.name, color: c.color }))}
+                />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Sottocategoria</label>
-                <select
+                <LiquidSelect
                   value={editingExp.subcategory_id ?? ''}
-                  onChange={(e) =>
-                    setEditingExp({ ...editingExp, subcategory_id: e.target.value || null })
+                  onChange={(val) =>
+                    setEditingExp({ ...editingExp, subcategory_id: val || null })
                   }
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                >
-                  {subcategories
+                  placeholder="Nessuna"
+                  size="md"
+                  options={subcategories
                     .filter((s) => s.category_id === editingExp.category_id)
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                </select>
+                    .map((s) => ({ value: s.id, label: s.name }))}
+                />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Metodo</label>
-                <select
+                <LiquidSelect
                   value={editingExp.payment_method_id ?? ''}
-                  onChange={(e) =>
-                    setEditingExp({ ...editingExp, payment_method_id: e.target.value || null })
+                  onChange={(val) =>
+                    setEditingExp({ ...editingExp, payment_method_id: val || null })
                   }
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                >
-                  {paymentMethods.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                  size="md"
+                  options={paymentMethods.map((p) => ({ value: p.id, label: p.name }))}
+                />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Importo (€)</label>

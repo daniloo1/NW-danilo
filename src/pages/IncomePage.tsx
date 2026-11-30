@@ -3,6 +3,7 @@ import { Save } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { supabase } from '../lib/supabase';
 import { formatEur, MONTH_LABELS } from '../lib/financeMath';
+import { LiquidSelect } from '../components/LiquidSelect';
 
 export function IncomePage() {
   const { userId, incomes, reloadAll } = useFinance();
@@ -85,22 +86,19 @@ export function IncomePage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
-          >
-            {[2025, 2026, 2027].map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+          <LiquidSelect
+            value={String(selectedYear)}
+            onChange={(val) => setSelectedYear(Number(val))}
+            alignMenu="right"
+            size="sm"
+            className="w-28"
+            options={[2025, 2026, 2027].map((y) => ({ value: String(y), label: String(y) }))}
+          />
           <button
             type="button"
             onClick={handleSaveAll}
             disabled={saving || Object.keys(edits).length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 px-4 py-2 text-sm font-semibold text-white cursor-pointer disabled:opacity-40"
+            className="lg-btn lg-btn-primary px-4 py-2 text-sm"
           >
             <Save className="h-4 w-4" />
             Salva Modifiche
@@ -109,23 +107,23 @@ export function IncomePage() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
+        <div className="lg-card p-4">
           <div className="text-xs text-slate-400">Totale Stipendi {selectedYear}</div>
           <div className="text-xl font-bold text-white mt-1">{formatEur(stats.salSum)}</div>
           <div className="text-xs text-slate-500 mt-0.5">Media: {formatEur(stats.salAvg)}/mese</div>
         </div>
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
+        <div className="lg-card p-4">
           <div className="text-xs text-slate-400">Entrate Extra {selectedYear}</div>
           <div className="text-xl font-bold text-indigo-300 mt-1">{formatEur(stats.extSum)}</div>
         </div>
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
+        <div className="lg-card p-4">
           <div className="text-xs text-slate-400">Entrate Totali {selectedYear}</div>
           <div className="text-xl font-bold text-emerald-400 mt-1">{formatEur(stats.totSum)}</div>
           <div className="text-xs text-slate-500 mt-0.5">Media: {formatEur(stats.totAvg)}/mese</div>
         </div>
       </div>
 
-      <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 overflow-x-auto">
+      <div className="lg-card p-5 overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-slate-800 text-xs text-slate-400">
@@ -150,7 +148,7 @@ export function IncomePage() {
                       placeholder="0.00"
                       value={getValue(selectedYear, m, 'salary')}
                       onChange={(e) => setValue(selectedYear, m, 'salary', e.target.value)}
-                      className="w-36 rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-white font-mono"
+                      className="lg-input w-36 px-3 py-1.5 text-sm font-mono"
                     />
                   </td>
                   <td className="py-2 pr-4">
@@ -160,7 +158,7 @@ export function IncomePage() {
                       placeholder="0.00"
                       value={getValue(selectedYear, m, 'extra')}
                       onChange={(e) => setValue(selectedYear, m, 'extra', e.target.value)}
-                      className="w-36 rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-indigo-200 font-mono"
+                      className="lg-input w-36 px-3 py-1.5 text-sm text-indigo-200 font-mono"
                     />
                   </td>
                   <td className="py-2.5 text-right font-mono font-semibold text-emerald-300">

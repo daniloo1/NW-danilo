@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Receipt, X } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { supabase } from '../lib/supabase';
+import { LiquidSelect } from './LiquidSelect';
 
 interface QuickExpenseModalProps {
   open: boolean;
@@ -86,7 +87,7 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-slate-900 border border-slate-700 p-5 sm:p-6 space-y-4 pb-8 sm:pb-6"
+        className="lg-popover w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 space-y-4 pb-8 sm:pb-6"
       >
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -132,50 +133,35 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs text-slate-400 mb-1">Categoria</label>
-            <select
+            <LiquidSelect
               value={catId}
-              onChange={(e) => setCatId(e.target.value)}
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm text-white"
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              onChange={setCatId}
+              size="md"
+              options={categories.map((c) => ({ value: c.id, label: c.name, color: c.color }))}
+            />
           </div>
           <div>
             <label className="block text-xs text-slate-400 mb-1">Sottocategoria</label>
-            <select
+            <LiquidSelect
               value={subId}
-              onChange={(e) => setSubId(e.target.value)}
+              onChange={setSubId}
               disabled={activeSubs.length === 0}
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm text-white disabled:opacity-50"
-            >
-              {activeSubs.length === 0 && <option value="">Nessuna</option>}
-              {activeSubs.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              placeholder="Nessuna"
+              size="md"
+              options={activeSubs.map((s) => ({ value: s.id, label: s.name }))}
+            />
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs text-slate-400 mb-1">Metodo</label>
-            <select
+            <LiquidSelect
               value={pmId}
-              onChange={(e) => setPmId(e.target.value)}
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm text-white"
-            >
-              {paymentMethods.map((pm) => (
-                <option key={pm.id} value={pm.id}>
-                  {pm.name}
-                </option>
-              ))}
-            </select>
+              onChange={setPmId}
+              size="md"
+              options={paymentMethods.map((pm) => ({ value: pm.id, label: pm.name }))}
+            />
           </div>
           <div>
             <label className="block text-xs text-slate-400 mb-1">Nota / Tag</label>
@@ -184,7 +170,7 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
               placeholder="Es. Esselunga, Benzina..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm text-white"
+              className="lg-input w-full px-3 py-2.5 text-sm"
             />
           </div>
         </div>
@@ -192,7 +178,7 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
         <button
           type="submit"
           disabled={saving}
-          className="w-full flex items-center justify-center gap-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 py-3 text-sm font-semibold text-white cursor-pointer disabled:opacity-50"
+          className="lg-btn lg-btn-primary w-full py-3 text-sm"
         >
           <Check className="h-4 w-4" />
           {saving ? 'Salvataggio...' : 'Salva Spesa'}

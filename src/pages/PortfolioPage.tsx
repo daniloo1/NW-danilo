@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownCircle,
   ArrowUpCircle,
@@ -75,9 +75,29 @@ export function PortfolioPage() {
 
   // Bank Account Manual Edit/Add
   const [bankEdits, setBankEdits] = useState<Record<string, { balance: string; note: string }>>({});
+  const [activeBankId, setActiveBankId] = useState<string | null>(null);
+  const [bankToast, setBankToast] = useState<string | null>(null);
+  const bankCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [newBankName, setNewBankName] = useState('');
   const [newBankBal, setNewBankBal] = useState('');
   const [newBankNote, setNewBankNote] = useState('');
+
+  useEffect(() => {
+    if (!activeBankId) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const cardEl = bankCardRefs.current[activeBankId];
+      if (cardEl && !cardEl.contains(e.target as Node)) {
+        setBankEdits((prev) => {
+          const next = { ...prev };
+          delete next[activeBankId];
+          return next;
+        });
+        setActiveBankId(null);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [activeBankId]);
 
   // PAC Plan Add & Inline Edit
   const [pacAssetId, setPacAssetId] = useState('');
@@ -318,6 +338,7 @@ export function PortfolioPage() {
     if (!edit) return;
     const bal = parseFloat(edit.balance.replace(',', '.'));
     if (isNaN(bal)) return;
+    const bankName = bankAccounts.find((b) => b.id === bankId)?.name ?? 'Conto';
     await supabase
       .from('bank_accounts')
       .update({
@@ -326,6 +347,14 @@ export function PortfolioPage() {
         updated_at: new Date().toISOString(),
       })
       .eq('id', bankId);
+    setBankEdits((prev) => {
+      const next = { ...prev };
+      delete next[bankId];
+      return next;
+    });
+    setActiveBankId(null);
+    setBankToast(`Saldo di ${bankName} salvato (${formatEur(bal)})`);
+    setTimeout(() => setBankToast(null), 3500);
     await reloadAll();
   };
 
@@ -792,16 +821,32 @@ export function PortfolioPage() {
               </span>
             </div>
             <div className="space-y-3">
+              {bankToast && (
+                <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/35 px-3.5 py-2 text-xs font-medium text-emerald-200 flex items-center gap-2 animate-fade-in">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>{bankToast}</span>
+                </div>
+              )}
               {bankAccounts.map((bank) => {
                 const edit = bankEdits[bank.id] ?? {
                   balance: String(bank.current_balance),
                   note: bank.note ?? '',
                 };
                 const bankGoal = bank.goal_tag ?? bank.bucket ?? 'liquidity';
+                const isDirty =
+                  bankEdits[bank.id] !== undefined &&
+                  (Number(edit.balance.replace(',', '.')) !== Number(bank.current_balance) ||
+                    edit.note !== (bank.note ?? ''));
+                const isEditingThis = activeBankId === bank.id || isDirty;
                 return (
                   <div
                     key={bank.id}
-                    className="lg-card-nested p-3.5 space-y-2"
+                    ref={(el) => {
+                      bankCardRefs.current[bank.id] = el;
+                    }}
+                    className={`lg-card-nested p-3.5 space-y-2 transition ${
+                      isEditingThis ? 'border-amber-500/50' : ''
+                    }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-white text-sm">{bank.name}</span>
@@ -817,9 +862,13 @@ export function PortfolioPage() {
                         <button
                           type="button"
                           onClick={() => handleSaveBank(bank.id)}
-                          className="lg-btn lg-btn-secondary px-3 py-1.5 text-xs text-sky-300"
+                          className={`lg-btn px-3 py-1.5 text-xs transition ${
+                            isEditingThis
+                              ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold shadow-lg shadow-amber-500/25 border border-amber-300/40'
+                              : 'lg-btn-secondary text-sky-300'
+                          }`}
                         >
-                          Salva saldo
+                          {isDirty ? 'Salva modifica' : 'Salva saldo'}
                         </button>
                       </div>
                     </div>
@@ -828,6 +877,7 @@ export function PortfolioPage() {
                         type="number"
                         step="0.01"
                         value={edit.balance}
+                        onFocus={() => setActiveBankId(bank.id)}
                         onChange={(e) =>
                           setBankEdits((prev) => ({
                             ...prev,
@@ -840,6 +890,7 @@ export function PortfolioPage() {
                         type="text"
                         placeholder="Nota (es. 4% lordo)"
                         value={edit.note}
+                        onFocus={() => setActiveBankId(bank.id)}
                         onChange={(e) =>
                           setBankEdits((prev) => ({
                             ...prev,
@@ -908,9 +959,9 @@ export function PortfolioPage() {
                     <form
                       key={plan.id}
                       onSubmit={handleUpdatePac}
-                      className="lg-card-nested p-3 space-y-2.5 border border-indigo-500/40"
+                      className="lg-card-nested p-3 grid grid-cols-12 gap-2 border border-indigo-500/40"
                     >
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="col-span-12">
                         <LiquidSelect
                           value={editingPac.assetId}
                           onChange={(val) =>
@@ -919,34 +970,36 @@ export function PortfolioPage() {
                           options={assets.map((a) => ({ value: a.id, label: a.name }))}
                           size="xs"
                         />
-                        <div className="flex gap-2">
-                          <input
-                            type="number"
-                            step="1"
-                            min="1"
-                            required
-                            placeholder="€/mese"
-                            value={editingPac.amount}
-                            onChange={(e) =>
-                              setEditingPac((prev) => (prev ? { ...prev, amount: e.target.value } : prev))
-                            }
-                            className="lg-input flex-1 px-2.5 py-1.5 text-xs font-mono"
-                          />
-                          <input
-                            type="number"
-                            min="1"
-                            max="31"
-                            required
-                            placeholder="Giorno"
-                            value={editingPac.day}
-                            onChange={(e) =>
-                              setEditingPac((prev) => (prev ? { ...prev, day: e.target.value } : prev))
-                            }
-                            className="lg-input w-16 px-2 py-1.5 text-xs font-mono"
-                          />
-                        </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="col-span-7">
+                        <input
+                          type="number"
+                          step="1"
+                          min="1"
+                          required
+                          placeholder="€/mese"
+                          value={editingPac.amount}
+                          onChange={(e) =>
+                            setEditingPac((prev) => (prev ? { ...prev, amount: e.target.value } : prev))
+                          }
+                          className="lg-input w-full min-w-0 px-2.5 py-1.5 text-xs font-mono"
+                        />
+                      </div>
+                      <div className="col-span-5">
+                        <input
+                          type="number"
+                          min="1"
+                          max="31"
+                          required
+                          placeholder="Giorno"
+                          value={editingPac.day}
+                          onChange={(e) =>
+                            setEditingPac((prev) => (prev ? { ...prev, day: e.target.value } : prev))
+                          }
+                          className="lg-input w-full min-w-0 px-2.5 py-1.5 text-xs font-mono"
+                        />
+                      </div>
+                      <div className="col-span-12">
                         <input
                           type="text"
                           placeholder="Nota / Broker"
@@ -954,11 +1007,13 @@ export function PortfolioPage() {
                           onChange={(e) =>
                             setEditingPac((prev) => (prev ? { ...prev, broker: e.target.value } : prev))
                           }
-                          className="lg-input flex-1 min-w-[140px] px-2.5 py-1.5 text-xs"
+                          className="lg-input w-full min-w-0 px-2.5 py-1.5 text-xs"
                         />
+                      </div>
+                      <div className="col-span-12 flex items-center gap-2 pt-0.5">
                         <button
                           type="submit"
-                          className="lg-btn lg-btn-primary px-3 py-1.5 text-xs"
+                          className="lg-btn lg-btn-primary flex-1 py-1.5 text-xs"
                         >
                           <Check className="h-3.5 w-3.5" />
                           Salva
@@ -966,7 +1021,7 @@ export function PortfolioPage() {
                         <button
                           type="button"
                           onClick={() => setEditingPac(null)}
-                          className="lg-btn lg-btn-secondary px-2.5 py-1.5 text-xs"
+                          className="lg-btn lg-btn-secondary px-3 py-1.5 text-xs shrink-0"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -1200,17 +1255,12 @@ export function PortfolioPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Strumento</label>
-                <select
+                <LiquidSelect
                   value={buyAssetId}
-                  onChange={(e) => setBuyAssetId(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                >
-                  {assets.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setBuyAssetId}
+                  size="md"
+                  options={assets.map((a) => ({ value: a.id, label: a.name }))}
+                />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1220,22 +1270,20 @@ export function PortfolioPage() {
                     required
                     value={buyDate}
                     onChange={(e) => setBuyDate(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                    className="lg-input w-full px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs text-slate-400 mb-1">Tag</label>
-                  <select
+                  <LiquidSelect
                     value={buyTag}
-                    onChange={(e) => setBuyTag(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                  >
-                    {['PAC', 'Single Buy', 'Roundup (TR)', 'Saveback (TR)'].map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setBuyTag}
+                    size="md"
+                    options={['PAC', 'Single Buy', 'Roundup (TR)', 'Saveback (TR)'].map((t) => ({
+                      value: t,
+                      label: t,
+                    }))}
+                  />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
