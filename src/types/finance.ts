@@ -1,6 +1,10 @@
+export type AssetBucket = 'long_term' | 'house';
+export type BankBucket = 'liquidity' | 'house';
+
 export interface UserSettings {
   user_id: string;
   nw_goal_eur: number;
+  house_goal_eur?: number;
   base_currency: string;
 }
 
@@ -75,6 +79,7 @@ export interface BankAccount {
   name: string;
   current_balance: number;
   note: string | null;
+  bucket?: BankBucket;
   sort_order: number;
   updated_at: string;
 }
@@ -88,6 +93,7 @@ export interface Asset {
   asset_type: string;
   quote_currency: string;
   status: 'active' | 'closed';
+  bucket?: AssetBucket;
   notes: string | null;
   created_at: string;
 }

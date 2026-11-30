@@ -42,7 +42,19 @@ interface FinanceContextValue {
   positions: ComputedPosition[];
   activePositions: ComputedPosition[];
   closedPositions: ComputedPosition[];
+  housePositions: ComputedPosition[];
+  longTermPositions: ComputedPosition[];
   totalLiquidity: number;
+  houseBankTotal: number;
+  operationalLiquidityTotal: number;
+  houseAssetsValue: number;
+  houseFundTotal: number;
+  longTermValue: number;
+  longTermCost: number;
+  longTermPnl: number;
+  longTermPnlPct: number;
+  housePacMonthly: number;
+  longTermPacMonthly: number;
   totalInvestmentsValue: number;
   totalInvestmentsCost: number;
   totalNetWorth: number;
@@ -213,9 +225,70 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [positions],
   );
 
+  const housePositions = useMemo(
+    () => activePositions.filter((p) => (p.asset.bucket ?? 'long_term') === 'house'),
+    [activePositions],
+  );
+
+  const longTermPositions = useMemo(
+    () => activePositions.filter((p) => (p.asset.bucket ?? 'long_term') === 'long_term'),
+    [activePositions],
+  );
+
   const totalLiquidity = useMemo(
     () => bankAccounts.reduce((acc, b) => acc + Number(b.current_balance), 0),
     [bankAccounts],
+  );
+
+  const houseBankTotal = useMemo(
+    () =>
+      bankAccounts
+        .filter((b) => b.bucket === 'house')
+        .reduce((acc, b) => acc + Number(b.current_balance), 0),
+    [bankAccounts],
+  );
+
+  const operationalLiquidityTotal = totalLiquidity - houseBankTotal;
+
+  const houseAssetsValue = useMemo(
+    () => housePositions.reduce((acc, p) => acc + p.marketValueEur, 0),
+    [housePositions],
+  );
+
+  const houseFundTotal = houseBankTotal + houseAssetsValue;
+
+  const longTermValue = useMemo(
+    () => longTermPositions.reduce((acc, p) => acc + p.marketValueEur, 0),
+    [longTermPositions],
+  );
+
+  const longTermCost = useMemo(
+    () => longTermPositions.reduce((acc, p) => acc + p.costBasisEur, 0),
+    [longTermPositions],
+  );
+
+  const longTermPnl = longTermValue - longTermCost;
+  const longTermPnlPct = longTermCost > 0 ? longTermPnl / longTermCost : 0;
+
+  const houseAssetIds = useMemo(
+    () => new Set(assets.filter((a) => (a.bucket ?? 'long_term') === 'house').map((a) => a.id)),
+    [assets],
+  );
+
+  const housePacMonthly = useMemo(
+    () =>
+      pacPlans
+        .filter((p) => p.is_active && houseAssetIds.has(p.asset_id))
+        .reduce((acc, p) => acc + Number(p.monthly_amount_eur), 0),
+    [pacPlans, houseAssetIds],
+  );
+
+  const longTermPacMonthly = useMemo(
+    () =>
+      pacPlans
+        .filter((p) => p.is_active && !houseAssetIds.has(p.asset_id))
+        .reduce((acc, p) => acc + Number(p.monthly_amount_eur), 0),
+    [pacPlans, houseAssetIds],
   );
 
   const totalInvestmentsValue = useMemo(
@@ -267,7 +340,19 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         positions,
         activePositions,
         closedPositions,
+        housePositions,
+        longTermPositions,
         totalLiquidity,
+        houseBankTotal,
+        operationalLiquidityTotal,
+        houseAssetsValue,
+        houseFundTotal,
+        longTermValue,
+        longTermCost,
+        longTermPnl,
+        longTermPnlPct,
+        housePacMonthly,
+        longTermPacMonthly,
         totalInvestmentsValue,
         totalInvestmentsCost,
         totalNetWorth,

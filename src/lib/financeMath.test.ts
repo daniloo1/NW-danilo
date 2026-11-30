@@ -3,6 +3,7 @@ import {
   buildExpenseMatrix,
   calculateSellPreview,
   computePortfolioPositions,
+  simulatePacProjection,
 } from './financeMath';
 import type { Asset, AssetPrice, AssetTransaction, Category, Expense, Subcategory } from '../types/finance';
 
@@ -161,5 +162,23 @@ describe('buildExpenseMatrix', () => {
     expect(matrix.monthlyTotals[10]).toBe(14); // November (index 10)
     expect(matrix.rows[0].subcategories[0].total).toBe(27);
     expect(matrix.rows[0].subcategories[1].total).toBe(14);
+  });
+});
+
+describe('simulatePacProjection', () => {
+  it('simulates monthly PAC plus annual extra contribution and finds monthsToTarget', () => {
+    const res = simulatePacProjection({
+      initialCapital: 10000,
+      monthlyContribution: 500,
+      annualExtra: 1000,
+      annualReturnPct: 0,
+      years: 2,
+      targetAmount: 16000,
+    });
+    expect(res.points).toHaveLength(3); // Oggi, Anno 1, Anno 2
+    expect(res.totalContributed).toBe(10000 + 500 * 24 + 1000 * 2);
+    expect(res.finalValue).toBeCloseTo(24000, 2);
+    expect(res.totalGain).toBeCloseTo(0, 2);
+    expect(res.monthsToTarget).toBe(12); // Month 12: 10000 + 6000 = 16000 (+1000 extra = 17000 >= 16000)
   });
 });

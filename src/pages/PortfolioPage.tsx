@@ -11,7 +11,8 @@ import {
 import { useFinance } from '../context/FinanceContext';
 import { lookupYahooTicker, supabase } from '../lib/supabase';
 import { calculateSellPreview, formatEur, formatPct, formatQty } from '../lib/financeMath';
-import type { ComputedPosition } from '../types/finance';
+import { PacSimulator } from '../components/PacSimulator';
+import type { AssetBucket, BankBucket, ComputedPosition } from '../types/finance';
 
 export function PortfolioPage() {
   const {
@@ -30,7 +31,7 @@ export function PortfolioPage() {
     reloadAll,
   } = useFinance();
 
-  const [tab, setTab] = useState<'active' | 'closed' | 'log' | 'liquidity'>('active');
+  const [tab, setTab] = useState<'active' | 'closed' | 'log' | 'liquidity' | 'simulator'>('active');
 
   // Add New Asset Modal
   const [showAddAsset, setShowAddAsset] = useState(false);
@@ -38,6 +39,7 @@ export function PortfolioPage() {
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState('ETF');
   const [newCurrency, setNewCurrency] = useState('EUR');
+  const [newBucket, setNewBucket] = useState<AssetBucket>('long_term');
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupPreview, setLookupPreview] = useState<{
     ticker: string;
@@ -106,6 +108,7 @@ export function PortfolioPage() {
         ticker_yahoo: newTicker.trim().toUpperCase(),
         asset_type: newType,
         quote_currency: newCurrency,
+        bucket: newBucket,
         status: 'active',
       })
       .select()
@@ -238,6 +241,16 @@ export function PortfolioPage() {
     await reloadAll();
   };
 
+  const handleToggleAssetBucket = async (assetId: string, nextBucket: AssetBucket) => {
+    await supabase.from('assets').update({ bucket: nextBucket }).eq('id', assetId);
+    await reloadAll();
+  };
+
+  const handleToggleBankBucket = async (bankId: string, nextBucket: BankBucket) => {
+    await supabase.from('bank_accounts').update({ bucket: nextBucket }).eq('id', bankId);
+    await reloadAll();
+  };
+
   const handleSaveBank = async (bankId: string) => {
     const edit = bankEdits[bankId];
     if (!edit) return;
@@ -356,18 +369,19 @@ export function PortfolioPage() {
       </div>
 
       {/* Sub-navigation tabs */}
-      <div className="flex flex-wrap gap-1 rounded-xl bg-slate-900 border border-slate-800 p-1 w-fit">
+      <div className="flex flex-wrap gap-1 rounded-xl bg-slate-900 border border-slate-800 p-1 w-full sm:w-fit">
         {[
-          { id: 'active', label: `Posizioni Attive (${activePositions.length})` },
-          { id: 'closed', label: `Posizioni Chiuse (${closedPositions.length})` },
-          { id: 'log', label: `Registro Movimenti (${assetTransactions.length})` },
-          { id: 'liquidity', label: 'Liquidità & Piano PAC' },
+          { id: 'active', label: `Attive (${activePositions.length})` },
+          { id: 'closed', label: `Chiuse (${closedPositions.length})` },
+          { id: 'log', label: `Movimenti (${assetTransactions.length})` },
+          { id: 'liquidity', label: 'Liquidità & PAC' },
+          { id: 'simulator', label: 'Simulatore PAC' },
         ].map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id as typeof tab)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer ${
               tab === t.id ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -377,32 +391,137 @@ export function PortfolioPage() {
       </div>
 
       {tab === 'active' && (
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-slate-800 text-xs text-slate-400">
-                  <th className="pb-3 pr-3 min-w-[180px]">Strumento</th>
-                  <th className="pb-3 px-2.5 whitespace-nowrap">Ticker</th>
-                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">Quote</th>
-                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">PMC (€)</th>
-                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">Prezzo Live</th>
-                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">Carico (€)</th>
-                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">Valore Live</th>
-                  <th className="pb-3 px-2.5 text-right whitespace-nowrap">P&amp;L</th>
-                  <th className="pb-3 pl-2.5 text-right whitespace-nowrap">Azioni</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {activePositions.map((pos) => (
-                  <tr key={pos.asset.id} className="hover:bg-slate-800/30">
-                    <td className="py-3 pr-3">
-                      <div className="font-semibold text-white">{pos.asset.name}</div>
-                      <div className="text-[11px] text-slate-400">{pos.asset.asset_type}</div>
-                    </td>
-                    <td className="py-3 px-2.5 font-mono text-xs text-indigo-300 whitespace-nowrap">
-                      {pos.asset.ticker_yahoo}
-                    </td>
+        <div className="space-y-3">
+          {/* Mobile Card View */}
+          <div className="grid grid-cols-1 gap-3 md:hidden">
+            {activePositions.map((pos) => {
+              const bucket = pos.asset.bucket ?? 'long_term';
+              return (
+                <div
+                  key={pos.asset.id}
+                  className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-white text-sm">{pos.asset.name}</div>
+                      <div className="text-[11px] text-slate-400 font-mono">
+                        {pos.asset.ticker_yahoo} • {formatQty(pos.quantity)} quote
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleToggleAssetBucket(
+                          pos.asset.id,
+                          bucket === 'house' ? 'long_term' : 'house',
+                        )
+                      }
+                      className={`rounded-lg px-2 py-1 text-[10px] font-semibold border cursor-pointer shrink-0 ${
+                        bucket === 'house'
+                          ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                          : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                      }`}
+                    >
+                      {bucket === 'house' ? '🏠 Fondo Casa' : '📈 Long-Term'}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div>
+                      <div className="text-slate-500 text-[10px]">Valore Live</div>
+                      <div className="font-mono font-semibold text-white">
+                        {formatEur(pos.marketValueEur)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500 text-[10px]">PMC / Live</div>
+                      <div className="font-mono text-slate-300">
+                        {formatEur(pos.avgCostEur, 0)} / {formatEur(pos.livePriceEur, 0)}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-slate-500 text-[10px]">P&amp;L</div>
+                      <div
+                        className={`font-mono font-semibold ${
+                          pos.unrealizedPnlEur >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        {pos.unrealizedPnlEur >= 0 ? '+' : ''}
+                        {formatEur(pos.unrealizedPnlEur)} ({formatPct(pos.unrealizedPnlPct)})
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openBuyModal(pos.asset.id)}
+                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 py-2 text-xs font-medium text-emerald-300 cursor-pointer"
+                    >
+                      <ArrowUpCircle className="h-3.5 w-3.5" />
+                      Compra
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openSellModal(pos)}
+                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-rose-500/15 border border-rose-500/30 py-2 text-xs font-medium text-rose-300 cursor-pointer"
+                    >
+                      <ArrowDownCircle className="h-3.5 w-3.5" />
+                      Vendi
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table View */}
+          <div className="hidden md:block rounded-2xl bg-slate-900/80 border border-slate-800 p-5 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead>
+                  <tr className="border-b border-slate-800 text-xs text-slate-400">
+                    <th className="pb-3 pr-3 min-w-[180px]">Strumento</th>
+                    <th className="pb-3 px-2.5 whitespace-nowrap">Obiettivo</th>
+                    <th className="pb-3 px-2.5 whitespace-nowrap">Ticker</th>
+                    <th className="pb-3 px-2.5 text-right whitespace-nowrap">Quote</th>
+                    <th className="pb-3 px-2.5 text-right whitespace-nowrap">PMC (€)</th>
+                    <th className="pb-3 px-2.5 text-right whitespace-nowrap">Prezzo Live</th>
+                    <th className="pb-3 px-2.5 text-right whitespace-nowrap">Carico (€)</th>
+                    <th className="pb-3 px-2.5 text-right whitespace-nowrap">Valore Live</th>
+                    <th className="pb-3 px-2.5 text-right whitespace-nowrap">P&amp;L</th>
+                    <th className="pb-3 pl-2.5 text-right whitespace-nowrap">Azioni</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {activePositions.map((pos) => {
+                    const bucket = pos.asset.bucket ?? 'long_term';
+                    return (
+                      <tr key={pos.asset.id} className="hover:bg-slate-800/30">
+                        <td className="py-3 pr-3">
+                          <div className="font-semibold text-white">{pos.asset.name}</div>
+                          <div className="text-[11px] text-slate-400">{pos.asset.asset_type}</div>
+                        </td>
+                        <td className="py-3 px-2.5 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleToggleAssetBucket(
+                                pos.asset.id,
+                                bucket === 'house' ? 'long_term' : 'house',
+                              )
+                            }
+                            title="Clicca per cambiare obiettivo"
+                            className={`rounded-lg px-2 py-1 text-[11px] font-medium border cursor-pointer transition ${
+                              bucket === 'house'
+                                ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                                : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                            }`}
+                          >
+                            {bucket === 'house' ? 'Fondo Casa' : 'Long-Term'}
+                          </button>
+                        </td>
+                        <td className="py-3 px-2.5 font-mono text-xs text-indigo-300 whitespace-nowrap">
+                          {pos.asset.ticker_yahoo}
+                        </td>
                     <td className="py-3 px-2.5 text-right font-mono text-slate-200 whitespace-nowrap">
                       {formatQty(pos.quantity)}
                     </td>
@@ -455,9 +574,11 @@ export function PortfolioPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                    );
+                  })}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
@@ -599,15 +720,33 @@ export function PortfolioPage() {
                     key={bank.id}
                     className="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-white text-sm">{bank.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleSaveBank(bank.id)}
-                        className="rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/30 px-3 py-1 text-xs font-medium text-sky-300 cursor-pointer"
-                      >
-                        Salva saldo
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleBankBucket(
+                              bank.id,
+                              (bank.bucket ?? 'liquidity') === 'house' ? 'liquidity' : 'house',
+                            )
+                          }
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-medium border cursor-pointer ${
+                            (bank.bucket ?? 'liquidity') === 'house'
+                              ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                              : 'bg-slate-900 border-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {(bank.bucket ?? 'liquidity') === 'house' ? '🏠 Fondo Casa' : '💧 Operativo'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveBank(bank.id)}
+                          className="rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/30 px-3 py-1 text-xs font-medium text-sky-300 cursor-pointer"
+                        >
+                          Salva saldo
+                        </button>
+                      </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <input
@@ -769,6 +908,8 @@ export function PortfolioPage() {
         </div>
       )}
 
+      {tab === 'simulator' && <PacSimulator />}
+
       {/* Modal: Add New Asset */}
       {showAddAsset && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
@@ -859,6 +1000,17 @@ export function PortfolioPage() {
                     ))}
                   </select>
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Destinazione</label>
+                <select
+                  value={newBucket}
+                  onChange={(e) => setNewBucket(e.target.value as AssetBucket)}
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                >
+                  <option value="long_term">Portafoglio Long-Term</option>
+                  <option value="house">Fondo Casa (Breve Termine)</option>
+                </select>
               </div>
             </div>
 

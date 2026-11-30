@@ -305,3 +305,88 @@ export function computeMonthlyCashflow(
     };
   });
 }
+
+export interface PacProjectionPoint {
+  yearIndex: number;
+  label: string;
+  contributed: number;
+  value: number;
+  gain: number;
+}
+
+export interface PacSimulationResult {
+  points: PacProjectionPoint[];
+  finalValue: number;
+  totalContributed: number;
+  totalGain: number;
+  monthsToTarget: number | null;
+}
+
+/** Simula la crescita composta di un PAC mensile più eventuale quota annuale (es. tredicesima). */
+export function simulatePacProjection(params: {
+  initialCapital: number;
+  monthlyContribution: number;
+  annualExtra: number;
+  annualReturnPct: number;
+  years: number;
+  targetAmount?: number;
+}): PacSimulationResult {
+  const {
+    initialCapital,
+    monthlyContribution,
+    annualExtra,
+    annualReturnPct,
+    years,
+    targetAmount = 0,
+  } = params;
+
+  const totalMonths = Math.max(1, Math.round(years * 12));
+  const monthlyRate = annualReturnPct / 100 / 12;
+
+  let balance = Math.max(0, initialCapital);
+  let contributed = Math.max(0, initialCapital);
+  let monthsToTarget: number | null = targetAmount > 0 && balance >= targetAmount ? 0 : null;
+
+  const points: PacProjectionPoint[] = [
+    {
+      yearIndex: 0,
+      label: 'Oggi',
+      contributed: Math.round(contributed),
+      value: Math.round(balance),
+      gain: 0,
+    },
+  ];
+
+  for (let m = 1; m <= totalMonths; m++) {
+    balance = balance * (1 + monthlyRate) + Math.max(0, monthlyContribution);
+    contributed += Math.max(0, monthlyContribution);
+
+    if (m % 12 === 0 && annualExtra > 0) {
+      balance += annualExtra;
+      contributed += annualExtra;
+    }
+
+    if (monthsToTarget === null && targetAmount > 0 && balance >= targetAmount) {
+      monthsToTarget = m;
+    }
+
+    if (m % 12 === 0) {
+      const yr = m / 12;
+      points.push({
+        yearIndex: yr,
+        label: `Anno ${yr}`,
+        contributed: Math.round(contributed),
+        value: Math.round(balance),
+        gain: Math.round(balance - contributed),
+      });
+    }
+  }
+
+  return {
+    points,
+    finalValue: balance,
+    totalContributed: contributed,
+    totalGain: balance - contributed,
+    monthsToTarget,
+  };
+}

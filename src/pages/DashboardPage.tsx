@@ -16,14 +16,17 @@ import {
 import {
   ArrowDownRight,
   ArrowUpRight,
-  Landmark,
+  ChevronRight,
+  Home,
   PiggyBank,
   Target,
   TrendingUp,
   Wallet,
+  X,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
-import { computeMonthlyCashflow, formatEur, formatPct } from '../lib/financeMath';
+import { computeMonthlyCashflow, formatEur, formatPct, MONTH_LABELS } from '../lib/financeMath';
+import type { Category } from '../types/finance';
 
 const PALETTE = [
   '#6366f1',
@@ -42,6 +45,7 @@ export function DashboardPage() {
   const {
     settings,
     categories,
+    subcategories,
     expenses,
     incomes,
     assetTransactions,
@@ -49,22 +53,40 @@ export function DashboardPage() {
     pacPlans,
     snapshots,
     totalLiquidity,
+    houseBankTotal,
+    operationalLiquidityTotal,
+    houseAssetsValue,
+    houseFundTotal,
+    longTermValue,
+    longTermPnl,
+    longTermPnlPct,
+    housePacMonthly,
+    longTermPacMonthly,
     totalInvestmentsValue,
     totalNetWorth,
     totalPortfolioPnl,
-    totalPortfolioPnlPct,
     totalRealizedPnl,
   } = useFinance();
 
   const now = new Date();
   const currentYear = now.getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
+  const [pieMode, setPieMode] = useState<'goal' | 'asset'>('goal');
+  const [catScope, setCatScope] = useState<'month' | 'year'>('month');
+  const [portfolioFilter, setPortfolioFilter] = useState<'all' | 'long_term' | 'house'>('all');
+  const [drillCategory, setDrillCategory] = useState<Category | null>(null);
+  const [drillSubId, setDrillSubId] = useState<string>('ALL');
+
   const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const prevMonthStr = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, '0')}`;
 
   const nwGoal = settings?.nw_goal_eur ?? 100000;
+  const houseGoal = settings?.house_goal_eur ?? 35000;
   const goalPct = nwGoal > 0 ? totalNetWorth / nwGoal : 0;
+  const housePct = houseGoal > 0 ? houseFundTotal / houseGoal : 0;
+  const houseRemaining = Math.max(0, houseGoal - houseFundTotal);
+  const houseMonthsEst = housePacMonthly > 0 && houseRemaining > 0 ? Math.ceil(houseRemaining / housePacMonthly) : null;
 
   // Average net salary for selected year (> 0)
   const salaryEntries = incomes.filter(
@@ -85,10 +107,11 @@ export function DashboardPage() {
   const savingRate = avgSalary > 0 ? estimatedSaving / avgSalary : 0;
   const spendDeltaPrev = currentMonthSpend - prevMonthSpend;
 
-  // Monthly category breakdown (current month, NO budgets)
+  // Category breakdown (month or full selectedYear, clickable for subcategory drill-down)
   const categoryBreakdown = useMemo(() => {
     const yearPrefix = `${selectedYear}-`;
     const yearExpenses = expenses.filter((e) => e.expense_date.startsWith(yearPrefix));
+    const yearTotal = yearExpenses.reduce((acc, e) => acc + Number(e.amount), 0);
     const activeMonths = Math.max(
       1,
       new Set(yearExpenses.map((e) => e.expense_date.slice(0, 7))).size,
@@ -105,15 +128,55 @@ export function DashboardPage() {
           .filter((e) => e.category_id === cat.id)
           .reduce((acc, e) => acc + Number(e.amount), 0);
         const avgMonthly = yearAmt / activeMonths;
+        const displayAmt = catScope === 'month' ? monthAmt : yearAmt;
+        const denom = catScope === 'month' ? currentMonthSpend : yearTotal;
         return {
           category: cat,
           monthAmt,
+          yearAmt,
+          displayAmt,
           avgMonthly,
-          share: currentMonthSpend > 0 ? monthAmt / currentMonthSpend : 0,
+          share: denom > 0 ? displayAmt / denom : 0,
         };
       })
-      .sort((a, b) => b.monthAmt - a.monthAmt);
-  }, [categories, currentMonthExpenses, currentMonthSpend, expenses, selectedYear]);
+      .sort((a, b) => b.displayAmt - a.displayAmt);
+  }, [categories, currentMonthExpenses, currentMonthSpend, expenses, selectedYear, catScope]);
+
+  // Drill-down computation when a category is clicked
+  const drillData = useMemo(() => {
+    if (!drillCategory) return null;
+    const yearPrefix = `${selectedYear}-`;
+    const catExpenses = expenses
+      .filter((e) => e.category_id === drillCategory.id && e.expense_date.startsWith(yearPrefix))
+      .sort((a, b) => b.expense_date.localeCompare(a.expense_date));
+    const catTotal = catExpenses.reduce((acc, e) => acc + Number(e.amount), 0);
+
+    const subMap = new Map(subcategories.map((s) => [s.id, s]));
+    const subTotals = new Map<string, { id: string; name: string; total: number; count: number }>();
+    for (const e of catExpenses) {
+      const sid = e.subcategory_id ?? '__none__';
+      const sname = e.subcategory_id ? subMap.get(e.subcategory_id)?.name ?? 'Altro' : '(Senza sottocategoria)';
+      const cur = subTotals.get(sid) ?? { id: sid, name: sname, total: 0, count: 0 };
+      cur.total += Number(e.amount);
+      cur.count += 1;
+      subTotals.set(sid, cur);
+    }
+    const subRows = Array.from(subTotals.values()).sort((a, b) => b.total - a.total);
+
+    const monthlySeries = MONTH_LABELS.map((label, idx) => {
+      const mStr = `${selectedYear}-${String(idx + 1).padStart(2, '0')}`;
+      const amt = catExpenses
+        .filter((e) => e.expense_date.startsWith(mStr) && (drillSubId === 'ALL' || (e.subcategory_id ?? '__none__') === drillSubId))
+        .reduce((acc, e) => acc + Number(e.amount), 0);
+      return { month: label, amount: Number(amt.toFixed(2)) };
+    });
+
+    const filteredList = catExpenses.filter(
+      (e) => drillSubId === 'ALL' || (e.subcategory_id ?? '__none__') === drillSubId,
+    );
+
+    return { catTotal, subRows, monthlySeries, filteredList, subMap };
+  }, [drillCategory, drillSubId, expenses, selectedYear, subcategories]);
 
   // Cashflow table for selectedYear
   const cashflowRows = useMemo(
@@ -153,8 +216,15 @@ export function DashboardPage() {
 
   // Allocation Pie Data
   const allocationData = useMemo(() => {
+    if (pieMode === 'goal') {
+      return [
+        { name: 'Fondo Casa (Conti + XEON)', value: Number(houseFundTotal.toFixed(2)), color: '#0ea5e9' },
+        { name: 'Portafoglio Long-Term', value: Number(longTermValue.toFixed(2)), color: '#10b981' },
+        { name: 'Liquidità Operativa', value: Number(operationalLiquidityTotal.toFixed(2)), color: '#6366f1' },
+      ].filter((x) => x.value > 0);
+    }
     const list = [
-      { name: 'Liquidità', value: Number(totalLiquidity.toFixed(2)), color: '#0ea5e9' },
+      { name: 'Liquidità Conti', value: Number(totalLiquidity.toFixed(2)), color: '#0ea5e9' },
       ...activePositions.map((p, idx) => ({
         name: p.asset.name,
         value: Number(p.marketValueEur.toFixed(2)),
@@ -162,14 +232,19 @@ export function DashboardPage() {
       })),
     ].filter((x) => x.value > 0);
     return list;
-  }, [totalLiquidity, activePositions]);
+  }, [pieMode, houseFundTotal, longTermValue, operationalLiquidityTotal, totalLiquidity, activePositions]);
+
+  const displayedPositions = useMemo(() => {
+    if (portfolioFilter === 'all') return activePositions;
+    return activePositions.filter((p) => (p.asset.bucket ?? 'long_term') === portfolioFilter);
+  }, [activePositions, portfolioFilter]);
 
   // Focus operativo rules
   const totalPacMonthly = pacPlans
     .filter((p) => p.is_active)
     .reduce((acc, p) => acc + Number(p.monthly_amount_eur), 0);
   const liqRatio = totalNetWorth > 0 ? totalLiquidity / totalNetWorth : 0;
-  const invRatio = totalNetWorth > 0 ? totalInvestmentsValue / totalNetWorth : 0;
+  const invRatio = totalNetWorth > 0 ? longTermValue / totalNetWorth : 0;
 
   return (
     <div className="space-y-6">
@@ -197,7 +272,7 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Top 4 Primary KPIs */}
+      {/* Top 4 Primary KPIs — Separazione Fondo Casa vs Long-Term */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
           <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
@@ -219,51 +294,70 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
-            <span>Liquidità Totale</span>
-            <Landmark className="h-4 w-4 text-sky-400" />
+        <div className="rounded-2xl bg-slate-900/80 border border-sky-500/30 p-5">
+          <div className="flex items-center justify-between text-sky-300 text-xs font-medium">
+            <span>Fondo Casa (Breve Termine)</span>
+            <Home className="h-4 w-4 text-sky-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-white">{formatEur(totalLiquidity)}</div>
-          <div className="mt-2 text-xs text-slate-400">
-            {(liqRatio * 100).toFixed(1)}% del patrimonio totale
+          <div className="mt-2 text-2xl font-bold text-white">{formatEur(houseFundTotal)}</div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            Conti {formatEur(houseBankTotal, 0)} + Asset {formatEur(houseAssetsValue, 0)}
+          </div>
+          <div className="mt-2">
+            <div className="flex justify-between text-[11px] text-slate-400 mb-1">
+              <span>{(housePct * 100).toFixed(1)}% su {formatEur(houseGoal, 0)}</span>
+              {houseMonthsEst !== null && (
+                <span className="text-sky-300">~{houseMonthsEst} mesi</span>
+              )}
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className="h-full bg-sky-500 rounded-full transition-all"
+                style={{ width: `${Math.min(100, housePct * 100)}%` }}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
-            <span>Investimenti Attivi</span>
+        <div className="rounded-2xl bg-slate-900/80 border border-emerald-500/30 p-5">
+          <div className="flex items-center justify-between text-emerald-300 text-xs font-medium">
+            <span>Portafoglio Long-Term</span>
             <TrendingUp className="h-4 w-4 text-emerald-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-white">{formatEur(totalInvestmentsValue)}</div>
-          <div className="mt-2 text-xs text-slate-400">
-            {(invRatio * 100).toFixed(1)}% del patrimonio totale
+          <div className="mt-2 text-2xl font-bold text-white">{formatEur(longTermValue)}</div>
+          <div className="mt-2 flex items-center justify-between text-xs">
+            <span className={longTermPnl >= 0 ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
+              {longTermPnl >= 0 ? '+' : ''}
+              {formatEur(longTermPnl)} ({formatPct(longTermPnlPct)})
+            </span>
+            <span className="text-slate-400">{formatEur(longTermPacMonthly, 0)}/m PAC</span>
           </div>
         </div>
 
         <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
           <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
-            <span>P&amp;L Portafoglio</span>
+            <span>Liquidità Operativa &amp; P&amp;L Tot</span>
             {totalPortfolioPnl >= 0 ? (
               <ArrowUpRight className="h-4 w-4 text-emerald-400" />
             ) : (
               <ArrowDownRight className="h-4 w-4 text-rose-400" />
             )}
           </div>
-          <div
-            className={`mt-2 text-2xl font-bold ${
-              totalPortfolioPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'
-            }`}
-          >
-            {totalPortfolioPnl >= 0 ? '+' : ''}
-            {formatEur(totalPortfolioPnl)}
+          <div className="mt-2 text-2xl font-bold text-white">
+            {formatEur(operationalLiquidityTotal)}
           </div>
           <div className="mt-2 text-xs text-slate-400 flex items-center justify-between">
-            <span>{formatPct(totalPortfolioPnlPct)} vs carico</span>
-            {totalRealizedPnl !== 0 && (
-              <span className="text-slate-300">Real.: {formatEur(totalRealizedPnl)}</span>
-            )}
+            <span>Tot. conti: {formatEur(totalLiquidity, 0)}</span>
+            <span className={totalPortfolioPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+              P&amp;L: {totalPortfolioPnl >= 0 ? '+' : ''}
+              {formatEur(totalPortfolioPnl, 0)}
+            </span>
           </div>
+          {totalRealizedPnl !== 0 && (
+            <div className="mt-1 text-[11px] text-slate-500">
+              Realizzato: {formatEur(totalRealizedPnl)}
+            </div>
+          )}
         </div>
       </div>
 
@@ -358,7 +452,29 @@ export function DashboardPage() {
         </div>
 
         <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col">
-          <h2 className="text-sm font-semibold text-white mb-2">Asset Allocation</h2>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <h2 className="text-sm font-semibold text-white">Asset Allocation</h2>
+            <div className="flex rounded-lg bg-slate-950 border border-slate-800 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setPieMode('goal')}
+                className={`px-2 py-0.5 rounded-md cursor-pointer ${
+                  pieMode === 'goal' ? 'bg-indigo-500 text-white' : 'text-slate-400'
+                }`}
+              >
+                Obiettivi
+              </button>
+              <button
+                type="button"
+                onClick={() => setPieMode('asset')}
+                className={`px-2 py-0.5 rounded-md cursor-pointer ${
+                  pieMode === 'asset' ? 'bg-indigo-500 text-white' : 'text-slate-400'
+                }`}
+              >
+                Asset
+              </button>
+            </div>
+          </div>
           <div className="h-52">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
@@ -407,22 +523,58 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Middle Row: Monthly Expenses by Category (NO BUDGET) + Focus Operativo */}
+      {/* Middle Row: Expenses by Category (clickable drill-down) + Portfolio Table */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
-          <h2 className="text-sm font-semibold text-white mb-4">
-            Spese mese corrente per Categoria
-          </h2>
-          <div className="space-y-3">
-            {categoryBreakdown.map(({ category, monthAmt, avgMonthly, share }) => (
-              <div key={category.id} className="space-y-1">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h2 className="text-sm font-semibold text-white">
+              Spese per Categoria
+            </h2>
+            <div className="flex rounded-lg bg-slate-950 border border-slate-800 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setCatScope('month')}
+                className={`px-2 py-0.5 rounded-md cursor-pointer ${
+                  catScope === 'month' ? 'bg-indigo-500 text-white' : 'text-slate-400'
+                }`}
+              >
+                Mese
+              </button>
+              <button
+                type="button"
+                onClick={() => setCatScope('year')}
+                className={`px-2 py-0.5 rounded-md cursor-pointer ${
+                  catScope === 'year' ? 'bg-indigo-500 text-white' : 'text-slate-400'
+                }`}
+              >
+                Anno {selectedYear}
+              </button>
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-400 mb-3">
+            Tocca una categoria per vedere il dettaglio sottocategorie
+          </p>
+          <div className="space-y-2.5">
+            {categoryBreakdown.map(({ category, displayAmt, avgMonthly, share }) => (
+              <button
+                key={category.id}
+                type="button"
+                onClick={() => {
+                  setDrillCategory(category);
+                  setDrillSubId('ALL');
+                }}
+                className="w-full text-left space-y-1 rounded-xl p-1.5 -mx-1.5 hover:bg-slate-800/60 transition cursor-pointer group"
+              >
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-slate-200">{category.name}</span>
+                  <span className="font-medium text-slate-200 flex items-center gap-1.5">
+                    {category.name}
+                    <ChevronRight className="h-3 w-3 text-slate-500 group-hover:text-indigo-400 transition" />
+                  </span>
                   <div className="flex items-center gap-2">
                     <span className="text-slate-400 text-[11px]">
-                      (media {formatEur(avgMonthly, 0)})
+                      (media {formatEur(avgMonthly, 0)}/m)
                     </span>
-                    <span className="font-semibold text-white">{formatEur(monthAmt)}</span>
+                    <span className="font-semibold text-white">{formatEur(displayAmt)}</span>
                   </div>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
@@ -434,16 +586,33 @@ export function DashboardPage() {
                     }}
                   />
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </div>
 
         {/* Portfolio Summary Table */}
         <div className="lg:col-span-2 rounded-2xl bg-slate-900/80 border border-slate-800 p-5 overflow-hidden">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="text-sm font-semibold text-white">Portafoglio: Valore, P&amp;L e Peso</h2>
-            <span className="text-xs text-slate-400">{activePositions.length} asset attivi</span>
+            <div className="flex items-center gap-1 rounded-lg bg-slate-950 border border-slate-800 p-0.5 text-[11px]">
+              {[
+                { id: 'all', label: `Tutti (${activePositions.length})` },
+                { id: 'long_term', label: 'Long-Term' },
+                { id: 'house', label: 'Fondo Casa' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setPortfolioFilter(f.id as typeof portfolioFilter)}
+                  className={`px-2 py-0.5 rounded-md cursor-pointer ${
+                    portfolioFilter === f.id ? 'bg-indigo-500 text-white' : 'text-slate-400'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -459,9 +628,22 @@ export function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {activePositions.map((pos) => (
+                {displayedPositions.map((pos) => (
                   <tr key={pos.asset.id} className="hover:bg-slate-800/30">
-                    <td className="py-2.5 pr-3 font-medium text-slate-100">{pos.asset.name}</td>
+                    <td className="py-2.5 pr-3 font-medium text-slate-100">
+                      <div className="flex items-center gap-1.5">
+                        <span>{pos.asset.name}</span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                            (pos.asset.bucket ?? 'long_term') === 'house'
+                              ? 'bg-sky-500/15 text-sky-300'
+                              : 'bg-emerald-500/15 text-emerald-300'
+                          }`}
+                        >
+                          {(pos.asset.bucket ?? 'long_term') === 'house' ? 'Casa' : 'Long'}
+                        </span>
+                      </div>
+                    </td>
                     <td className="py-2.5 text-right font-mono text-white">
                       {formatEur(pos.marketValueEur)}
                     </td>
@@ -544,23 +726,154 @@ export function DashboardPage() {
             </div>
           </div>
           <div className="rounded-xl bg-slate-800/50 border border-slate-700/60 p-3.5 text-xs">
-            <div className="font-semibold text-emerald-300 mb-1">Investimenti</div>
+            <div className="font-semibold text-emerald-300 mb-1">Portafoglio Long-Term</div>
             <div className="text-slate-300">
               {invRatio < 0.25
-                ? 'Quota investita bassa (<25%): il PAC può aumentare gradualmente se coerente col rischio.'
-                : 'Quota investita già ben visibile nel patrimonio.'}
+                ? `Quota Long-Term (${(invRatio * 100).toFixed(1)}% NW) contenuta: al netto del Fondo Casa (${formatEur(houseFundTotal, 0)}), il PAC Long-Term è ${formatEur(longTermPacMonthly, 0)}/mese.`
+                : `Quota Long-Term già solida (${(invRatio * 100).toFixed(1)}% NW), separata dal Fondo Casa (${formatEur(houseFundTotal, 0)}).`}
             </div>
           </div>
           <div className="rounded-xl bg-slate-800/50 border border-slate-700/60 p-3.5 text-xs">
             <div className="font-semibold text-indigo-300 mb-1">PAC Programmato</div>
             <div className="text-slate-300">
-              {formatEur(totalPacMonthly, 0)}/mese (
-              {avgSalary > 0 ? `${((totalPacMonthly / avgSalary) * 100).toFixed(1)}%` : '0%'} dello
-              stipendio medio)
+              Totale {formatEur(totalPacMonthly, 0)}/mese (Casa {formatEur(housePacMonthly, 0)} + Long {formatEur(longTermPacMonthly, 0)}) •{' '}
+              {avgSalary > 0 ? `${((totalPacMonthly / avgSalary) * 100).toFixed(1)}%` : '0%'} stipendio
             </div>
           </div>
         </div>
       </div>
+
+      {/* Category Subcategory Drill-Down Modal */}
+      {drillCategory && drillData && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setDrillCategory(null)}
+        >
+          <div
+            className="w-full sm:max-w-2xl max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-slate-900 border border-slate-700 p-5 sm:p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className="h-3 w-3 rounded-full"
+                    style={{ backgroundColor: drillCategory.color }}
+                  />
+                  <h3 className="text-lg font-bold text-white">
+                    {drillCategory.name} — Anno {selectedYear}
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Totale annuo: <strong className="text-white">{formatEur(drillData.catTotal)}</strong> •{' '}
+                  {drillData.filteredList.length} movimenti selezionati
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrillCategory(null)}
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Subcategory breakdown pills & bars */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span>Sottocategorie (clicca per filtrare grafico e movimenti)</span>
+                {drillSubId !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setDrillSubId('ALL')}
+                    className="text-indigo-400 hover:underline cursor-pointer"
+                  >
+                    Mostra tutte
+                  </button>
+                )}
+              </div>
+              <div className="space-y-2">
+                {drillData.subRows.map((sub) => {
+                  const pct = drillData.catTotal > 0 ? (sub.total / drillData.catTotal) * 100 : 0;
+                  const active = drillSubId === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setDrillSubId(active ? 'ALL' : sub.id)}
+                      className={`w-full text-left rounded-xl border p-2.5 transition cursor-pointer ${
+                        active
+                          ? 'bg-indigo-500/15 border-indigo-500/40'
+                          : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs mb-1">
+                        <span className="font-medium text-white">
+                          {sub.name} <span className="text-slate-500">({sub.count})</span>
+                        </span>
+                        <span className="font-mono text-slate-200">
+                          {formatEur(sub.total)} ({pct.toFixed(1)}%)
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${Math.min(100, pct)}%`, backgroundColor: drillCategory.color }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Monthly Bar Chart */}
+            <div className="h-44">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={drillData.monthlySeries}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                  <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} />
+                  <YAxis stroke="#94a3b8" fontSize={11} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0f172a',
+                      borderColor: '#334155',
+                      borderRadius: '12px',
+                      color: '#f8fafc',
+                    }}
+                    itemStyle={{ color: '#f8fafc' }}
+                    labelStyle={{ color: '#94a3b8' }}
+                    formatter={(val: number) => formatEur(val)}
+                  />
+                  <Bar dataKey="amount" name={drillCategory.name} fill={drillCategory.color} radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* Latest movements in category/subcategory */}
+            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+              <div className="text-xs font-medium text-slate-400 mb-1">Ultimi movimenti</div>
+              {drillData.filteredList.slice(0, 20).map((e) => (
+                <div
+                  key={e.id}
+                  className="flex items-center justify-between rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0 pr-2">
+                    <div className="text-slate-200 font-medium truncate">
+                      {e.subcategory_id ? drillData.subMap.get(e.subcategory_id)?.name : 'Generale'}
+                      {e.notes ? ` • ${e.notes}` : ''}
+                    </div>
+                    <div className="text-[11px] text-slate-500 font-mono">{e.expense_date}</div>
+                  </div>
+                  <div className="font-mono font-semibold text-white shrink-0">
+                    {formatEur(e.amount)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

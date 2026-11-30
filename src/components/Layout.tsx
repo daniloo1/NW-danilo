@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Plus,
   Receipt,
   RefreshCw,
   Settings,
@@ -14,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { QuickExpenseModal } from './QuickExpenseModal';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -28,7 +30,13 @@ const NAV_ITEMS = [
 export function Layout({ children }: { children: React.ReactNode }) {
   const { handleRefreshPrices, refreshingPrices, lastPriceUpdate, signOut } = useFinance();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [quickExpOpen, setQuickExpOpen] = useState(false);
   const [priceToast, setPriceToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setPriceToast(msg);
+    setTimeout(() => setPriceToast(null), 4000);
+  };
 
   const onRefresh = async () => {
     try {
@@ -37,11 +45,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         res.failed.length > 0
           ? `Aggiornati ${res.updated} asset (errori: ${res.failed.join(', ')})`
           : `Aggiornati ${res.updated} asset in tempo reale`;
-      setPriceToast(msg);
-      setTimeout(() => setPriceToast(null), 4000);
+      showToast(msg);
     } catch (err) {
-      setPriceToast(err instanceof Error ? err.message : 'Errore aggiornamento');
-      setTimeout(() => setPriceToast(null), 4000);
+      showToast(err instanceof Error ? err.message : 'Errore aggiornamento');
     }
   };
 
@@ -175,7 +181,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 w-full md:pl-64">
-        <div className="max-w-7xl mx-auto p-4 md:p-8 pb-24 md:pb-10">
+        <div className="max-w-7xl mx-auto p-3.5 sm:p-4 md:p-8 pb-28 md:pb-12">
           {priceToast && (
             <div className="mb-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-4 py-2.5 text-sm text-emerald-200 flex items-center justify-between">
               <span>{priceToast}</span>
@@ -187,6 +193,80 @@ export function Layout({ children }: { children: React.ReactNode }) {
           {children}
         </div>
       </main>
+
+      {/* Desktop Quick Expense FAB */}
+      <button
+        type="button"
+        onClick={() => setQuickExpOpen(true)}
+        className="hidden md:inline-flex fixed bottom-6 right-6 z-40 items-center gap-2 rounded-full bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-3 text-sm font-semibold shadow-lg shadow-indigo-500/30 transition cursor-pointer"
+        title="Inserisci Spesa Rapida"
+      >
+        <Plus className="h-4 w-4" />
+        Spesa Rapida
+      </button>
+
+      {/* Mobile Bottom Navigation Bar + Quick Add */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur-xl border-t border-slate-800 px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around">
+        <NavLink
+          to="/"
+          end
+          className={({ isActive }) =>
+            `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
+              isActive ? 'text-indigo-400' : 'text-slate-400'
+            }`
+          }
+        >
+          <LayoutDashboard className="h-5 w-5" />
+          <span>Home</span>
+        </NavLink>
+        <NavLink
+          to="/spese"
+          className={({ isActive }) =>
+            `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
+              isActive ? 'text-indigo-400' : 'text-slate-400'
+            }`
+          }
+        >
+          <Receipt className="h-5 w-5" />
+          <span>Spese</span>
+        </NavLink>
+        <button
+          type="button"
+          onClick={() => setQuickExpOpen(true)}
+          aria-label="Inserimento Spesa Rapido"
+          className="-mt-5 h-12 w-12 rounded-full bg-indigo-500 hover:bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-500/40 border-4 border-slate-950 cursor-pointer"
+        >
+          <Plus className="h-6 w-6" />
+        </button>
+        <NavLink
+          to="/analisi"
+          className={({ isActive }) =>
+            `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
+              isActive ? 'text-indigo-400' : 'text-slate-400'
+            }`
+          }
+        >
+          <BarChart3 className="h-5 w-5" />
+          <span>Analisi</span>
+        </NavLink>
+        <NavLink
+          to="/portafoglio"
+          className={({ isActive }) =>
+            `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
+              isActive ? 'text-indigo-400' : 'text-slate-400'
+            }`
+          }
+        >
+          <Briefcase className="h-5 w-5" />
+          <span>Asset</span>
+        </NavLink>
+      </nav>
+
+      <QuickExpenseModal
+        open={quickExpOpen}
+        onClose={() => setQuickExpOpen(false)}
+        onSaved={(msg) => showToast(msg)}
+      />
     </div>
   );
 }

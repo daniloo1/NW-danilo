@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import * as XLSX from 'xlsx';
 import { Download, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { changePinCode, supabase } from '../lib/supabase';
@@ -19,6 +18,7 @@ export function SettingsPage() {
   } = useFinance();
 
   const [goalInput, setGoalInput] = useState(String(settings?.nw_goal_eur ?? 100000));
+  const [houseGoalInput, setHouseGoalInput] = useState(String(settings?.house_goal_eur ?? 35000));
   const [newCatName, setNewCatName] = useState('');
   const [newCatColor, setNewCatColor] = useState('#6366f1');
   const [subInputs, setSubInputs] = useState<Record<string, string>>({});
@@ -35,6 +35,7 @@ export function SettingsPage() {
     await supabase.from('user_settings').upsert({
       user_id: userId,
       nw_goal_eur: parseFloat(goalInput) || 100000,
+      house_goal_eur: parseFloat(houseGoalInput) || 35000,
       updated_at: new Date().toISOString(),
     });
     await reloadAll();
@@ -101,7 +102,8 @@ export function SettingsPage() {
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
+    const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
     const catMap = new Map(categories.map((c) => [c.id, c.name]));
     const subMap = new Map(subcategories.map((s) => [s.id, s.name]));
@@ -171,18 +173,32 @@ export function SettingsPage() {
           onSubmit={handleSaveGoal}
           className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3"
         >
-          <h2 className="text-sm font-semibold text-white">Obiettivo Patrimonio Netto (€)</h2>
-          <input
-            type="number"
-            value={goalInput}
-            onChange={(e) => setGoalInput(e.target.value)}
-            className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
-          />
+          <h2 className="text-sm font-semibold text-white">Obiettivi (€)</h2>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">Patrimonio Netto</label>
+              <input
+                type="number"
+                value={goalInput}
+                onChange={(e) => setGoalInput(e.target.value)}
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">Fondo Casa</label>
+              <input
+                type="number"
+                value={houseGoalInput}
+                onChange={(e) => setHouseGoalInput(e.target.value)}
+                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+              />
+            </div>
+          </div>
           <button
             type="submit"
             className="w-full rounded-xl bg-indigo-500 py-2 text-sm font-semibold text-white cursor-pointer"
           >
-            Salva Obiettivo
+            Salva Obiettivi
           </button>
         </form>
 
