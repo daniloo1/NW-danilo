@@ -41,6 +41,7 @@
   --lg-radius-control: 0.875rem;
 }
 
+@layer components {
 /* Primary opaque Apple Liquid Glass card */
 .lg-card {
   background: linear-gradient(180deg, var(--lg-surface-top) 0%, var(--lg-surface-bottom) 100%);
@@ -304,4 +305,5 @@ input[type="number"] {
   height: 160%;
   opacity: 0;
   cursor: pointer;
+}
 }
