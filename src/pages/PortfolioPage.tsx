@@ -967,7 +967,10 @@ export function PortfolioPage() {
                           onChange={(val) =>
                             setEditingPac((prev) => (prev ? { ...prev, assetId: val } : prev))
                           }
-                          options={assets.map((a) => ({ value: a.id, label: a.name }))}
+                          options={activePositions.map((p) => ({
+                            value: p.asset.id,
+                            label: p.asset.name,
+                          }))}
                           size="xs"
                         />
                       </div>
@@ -1088,7 +1091,10 @@ export function PortfolioPage() {
                 placeholder="Scegli asset..."
                 size="xs"
                 className="flex-1 min-w-[160px]"
-                options={assets.map((a) => ({ value: a.id, label: a.name }))}
+                options={activePositions.map((p) => ({
+                  value: p.asset.id,
+                  label: p.asset.name,
+                }))}
               />
               <input
                 type="number"
@@ -1259,7 +1265,10 @@ export function PortfolioPage() {
                   value={buyAssetId}
                   onChange={setBuyAssetId}
                   size="md"
-                  options={assets.map((a) => ({ value: a.id, label: a.name }))}
+                  options={assets.map((a) => ({
+                    value: a.id,
+                    label: a.name,
+                  }))}
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
