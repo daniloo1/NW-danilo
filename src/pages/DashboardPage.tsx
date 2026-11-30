@@ -332,6 +332,8 @@ export function DashboardPage() {
                     borderRadius: '12px',
                     color: '#f8fafc',
                   }}
+                  itemStyle={{ color: '#f8fafc' }}
+                  labelStyle={{ color: '#94a3b8' }}
                   formatter={(val: number) => formatEur(val)}
                 />
                 <Area
@@ -379,6 +381,8 @@ export function DashboardPage() {
                     borderRadius: '12px',
                     color: '#f8fafc',
                   }}
+                  itemStyle={{ color: '#f8fafc' }}
+                  labelStyle={{ color: '#94a3b8' }}
                   formatter={(val: number) => formatEur(val)}
                 />
               </PieChart>
@@ -517,6 +521,8 @@ export function DashboardPage() {
                     borderRadius: '12px',
                     color: '#f8fafc',
                   }}
+                  itemStyle={{ color: '#f8fafc' }}
+                  labelStyle={{ color: '#94a3b8' }}
                   formatter={(val: number) => formatEur(val)}
                 />
                 <Bar dataKey="totalIncome" name="Entrate" fill="#10b981" radius={[4, 4, 0, 0]} />

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   refreshLivePrices,
   supabase,
@@ -76,8 +76,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [pacPlans, setPacPlans] = useState<PacPlan[]>([]);
   const [snapshots, setSnapshots] = useState<MonthlySnapshot[]>([]);
 
-  const loadDataForUser = useCallback(async (uid: string) => {
-    setLoading(true);
+  const loadedUserIdRef = useRef<string | null>(null);
+
+  const loadDataForUser = useCallback(async (uid: string, showLoader = true) => {
+    if (showLoader) setLoading(true);
     try {
       // Trigger idempotent recurring expenses sync before fetching expenses
       await supabase.rpc('sync_recurring_expenses');
@@ -125,8 +127,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       setAssetPrices((pricesRes.data as AssetPrice[]) ?? []);
       setPacPlans((pacRes.data as PacPlan[]) ?? []);
       setSnapshots((snapsRes.data as MonthlySnapshot[]) ?? []);
+      loadedUserIdRef.current = uid;
     } finally {
-      setLoading(false);
+      if (showLoader) setLoading(false);
     }
   }, []);
 
@@ -137,20 +140,27 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       const uid = data.session?.user?.id ?? null;
       setUserId(uid);
       if (uid) {
-        loadDataForUser(uid);
+        if (loadedUserIdRef.current !== uid) {
+          loadDataForUser(uid, true);
+        }
       } else {
+        loadedUserIdRef.current = null;
         setLoading(false);
       }
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       const uid = session?.user?.id ?? null;
       setUserId(uid);
-      if (uid) {
-        loadDataForUser(uid);
-      } else {
+      if (!uid) {
+        loadedUserIdRef.current = null;
         setLoading(false);
+        return;
       }
+      if (event === 'TOKEN_REFRESHED' || loadedUserIdRef.current === uid) {
+        return;
+      }
+      loadDataForUser(uid, true);
     });
 
     return () => {
@@ -160,7 +170,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   }, [loadDataForUser]);
 
   const reloadAll = useCallback(async () => {
-    if (userId) await loadDataForUser(userId);
+    if (userId) await loadDataForUser(userId, false);
   }, [userId, loadDataForUser]);
 
   const handleRefreshPrices = useCallback(async () => {
@@ -176,6 +186,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
+    loadedUserIdRef.current = null;
     setUserId(null);
   }, []);
 
