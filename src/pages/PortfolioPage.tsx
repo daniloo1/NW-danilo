@@ -741,57 +741,49 @@ export function PortfolioPage() {
       )}
 
       {tab === 'log' && (
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead>
-              <tr className="border-b border-slate-800 text-xs text-slate-400">
-                <th className="pb-2.5">Data</th>
-                <th className="pb-2.5">Tipo</th>
-                <th className="pb-2.5">Asset</th>
-                <th className="pb-2.5">Tag</th>
-                <th className="pb-2.5 text-right">Quantità</th>
-                <th className="pb-2.5 text-right">Prezzo</th>
-                <th className="pb-2.5 text-right">Totale</th>
-                <th className="pb-2.5 text-right">P&amp;L Real.</th>
-                <th className="pb-2.5 text-right">Elimina</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60">
-              {assetTransactions.map((tx) => (
-                <tr key={tx.id} className="hover:bg-slate-800/30">
-                  <td className="py-2.5 font-mono text-xs text-slate-300">{tx.tx_date}</td>
-                  <td className="py-2.5">
-                    <span
-                      className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                        tx.tx_type === 'BUY'
-                          ? 'bg-emerald-500/15 text-emerald-300'
-                          : 'bg-rose-500/15 text-rose-300'
-                      }`}
-                    >
-                      {tx.tx_type}
-                    </span>
-                  </td>
-                  <td className="py-2.5 font-medium text-white">
-                    {assetMap.get(tx.asset_id)?.name ?? '—'}
-                  </td>
-                  <td className="py-2.5 text-xs text-slate-400">{tx.tag ?? '—'}</td>
-                  <td className="py-2.5 text-right font-mono text-slate-200">
-                    {formatQty(tx.quantity)}
-                  </td>
-                  <td className="py-2.5 text-right font-mono text-slate-400">
-                    {formatEur(tx.unit_price_eur)}
-                  </td>
-                  <td className="py-2.5 text-right font-mono text-white">
-                    {formatEur(tx.total_amount_eur)}
-                  </td>
-                  <td
-                    className={`py-2.5 text-right font-mono text-xs ${
-                      (tx.realized_pnl_eur ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                    }`}
-                  >
-                    {tx.realized_pnl_eur !== null ? formatEur(tx.realized_pnl_eur) : '—'}
-                  </td>
-                  <td className="py-2.5 text-right">
+        <div className="space-y-3">
+          {/* Mobile Apple Wallet Card View for Movimenti */}
+          <div className="grid grid-cols-1 gap-2.5 md:hidden">
+            {assetTransactions.map((tx) => (
+              <div
+                key={tx.id}
+                className="lg-card p-3.5 space-y-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                          tx.tx_type === 'BUY'
+                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                        }`}
+                      >
+                        {tx.tx_type}
+                      </span>
+                      <span className="font-semibold text-white text-sm truncate">
+                        {assetMap.get(tx.asset_id)?.name ?? '—'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-1.5">
+                      <span className="font-mono">{tx.tx_date}</span>
+                      {tx.tag && (
+                        <>
+                          <span>•</span>
+                          <span className="text-slate-300">{tx.tag}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2 shrink-0">
+                    <div className="text-right">
+                      <div className="font-mono font-bold text-white text-sm">
+                        {formatEur(tx.total_amount_eur)}
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-mono">
+                        {formatQty(tx.quantity)} × {formatEur(tx.unit_price_eur)}
+                      </div>
+                    </div>
                     <button
                       type="button"
                       onClick={() => handleDeleteTx(tx.id, tx.asset_id)}
@@ -799,11 +791,90 @@ export function PortfolioPage() {
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
-                  </td>
+                  </div>
+                </div>
+                {tx.realized_pnl_eur !== null && (
+                  <div className="pt-1.5 border-t border-white/5 flex items-center justify-between text-[11px]">
+                    <span className="text-slate-400">P&amp;L Realizzato</span>
+                    <span
+                      className={`font-mono font-semibold ${
+                        tx.realized_pnl_eur >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {tx.realized_pnl_eur >= 0 ? '+' : ''}
+                      {formatEur(tx.realized_pnl_eur)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table View */}
+          <div className="hidden md:block lg-card p-5 overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-slate-800 text-xs text-slate-400">
+                  <th className="pb-2.5">Data</th>
+                  <th className="pb-2.5">Tipo</th>
+                  <th className="pb-2.5">Asset</th>
+                  <th className="pb-2.5">Tag</th>
+                  <th className="pb-2.5 text-right">Quantità</th>
+                  <th className="pb-2.5 text-right">Prezzo</th>
+                  <th className="pb-2.5 text-right">Totale</th>
+                  <th className="pb-2.5 text-right">P&amp;L Real.</th>
+                  <th className="pb-2.5 text-right">Elimina</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {assetTransactions.map((tx) => (
+                  <tr key={tx.id} className="hover:bg-white/[0.03]">
+                    <td className="py-2.5 font-mono text-xs text-slate-300">{tx.tx_date}</td>
+                    <td className="py-2.5">
+                      <span
+                        className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                          tx.tx_type === 'BUY'
+                            ? 'bg-emerald-500/15 text-emerald-300'
+                            : 'bg-rose-500/15 text-rose-300'
+                        }`}
+                      >
+                        {tx.tx_type}
+                      </span>
+                    </td>
+                    <td className="py-2.5 font-medium text-white">
+                      {assetMap.get(tx.asset_id)?.name ?? '—'}
+                    </td>
+                    <td className="py-2.5 text-xs text-slate-400">{tx.tag ?? '—'}</td>
+                    <td className="py-2.5 text-right font-mono text-slate-200">
+                      {formatQty(tx.quantity)}
+                    </td>
+                    <td className="py-2.5 text-right font-mono text-slate-400">
+                      {formatEur(tx.unit_price_eur)}
+                    </td>
+                    <td className="py-2.5 text-right font-mono text-white">
+                      {formatEur(tx.total_amount_eur)}
+                    </td>
+                    <td
+                      className={`py-2.5 text-right font-mono text-xs ${
+                        (tx.realized_pnl_eur ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {tx.realized_pnl_eur !== null ? formatEur(tx.realized_pnl_eur) : '—'}
+                    </td>
+                    <td className="py-2.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTx(tx.id, tx.asset_id)}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

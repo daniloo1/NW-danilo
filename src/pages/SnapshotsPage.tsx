@@ -323,8 +323,64 @@ export function SnapshotsPage() {
         </div>
       )}
 
-      {/* Historical Table */}
-      <div className="lg-card p-5 overflow-x-auto">
+      {/* Mobile Apple Wallet Card View */}
+      <div className="grid grid-cols-1 gap-2.5 md:hidden">
+        {filteredSnapshots.slice().reverse().map((snap) => {
+          const globalIdx = snapshots.findIndex((x) => x.id === snap.id);
+          const prev = globalIdx > 0 ? snapshots[globalIdx - 1].total_nw_eur : null;
+          const delta = prev !== null ? snap.total_nw_eur - prev : null;
+          return (
+            <div key={snap.id} className="lg-card p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-white text-sm capitalize">
+                    {formatMonthYearLabel(snap.snapshot_month)}
+                  </div>
+                  {delta !== null && (
+                    <span
+                      className={`inline-block text-[11px] font-mono font-medium mt-0.5 ${
+                        delta >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {delta >= 0 ? '+' : ''}
+                      {formatEur(delta)} vs mese prec.
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono font-bold text-white text-base">
+                    {formatEur(snap.total_nw_eur)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSnapshot(snap.id)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/5 text-xs">
+                <div>
+                  <div className="text-[10px] text-slate-400">Liquidità</div>
+                  <div className="font-mono text-sky-300 font-medium">
+                    {formatEur(snap.total_liquidity_eur)}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] text-slate-400">Investimenti</div>
+                  <div className="font-mono text-emerald-300 font-medium">
+                    {formatEur(snap.total_investments_eur)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Historical Table (Desktop) */}
+      <div className="hidden md:block lg-card p-5 overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-slate-800 text-xs text-slate-400">

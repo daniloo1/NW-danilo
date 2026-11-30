@@ -17,6 +17,8 @@ import {
 import {
   ArrowDownRight,
   ArrowUpRight,
+  Camera,
+  CheckCircle2,
   ChevronRight,
   Home,
   PiggyBank,
@@ -27,9 +29,17 @@ import {
   X,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
-import { computeMonthlyCashflow, formatEur, formatMonthYearLabel, formatPct, MONTH_LABELS } from '../lib/financeMath';
+import {
+  computeMonthlyCashflow,
+  computePortfolioPositions,
+  formatEur,
+  formatMonthYearLabel,
+  formatPct,
+  MONTH_LABELS,
+} from '../lib/financeMath';
+import { refreshLivePrices, supabase } from '../lib/supabase';
 import { LiquidSelect } from '../components/LiquidSelect';
-import type { Category } from '../types/finance';
+import type { AssetPrice, Category } from '../types/finance';
 
 const PALETTE = [
   '#6366f1',
@@ -46,6 +56,7 @@ const PALETTE = [
 
 export function DashboardPage() {
   const {
+    userId,
     settings,
     assetGoals,
     categories,
@@ -53,6 +64,7 @@ export function DashboardPage() {
     expenses,
     incomes,
     bankAccounts,
+    assets,
     assetTransactions,
     activePositions,
     pacPlans,
@@ -71,6 +83,7 @@ export function DashboardPage() {
     totalNetWorth,
     totalPortfolioPnl,
     totalRealizedPnl,
+    reloadAll,
     toggleAssetFavorite,
   } = useFinance();
 
@@ -82,10 +95,75 @@ export function DashboardPage() {
   const [portfolioFilter, setPortfolioFilter] = useState<string>('all');
   const [drillCategory, setDrillCategory] = useState<Category | null>(null);
   const [drillSubId, setDrillSubId] = useState<string>('ALL');
+  const [dismissSnapReminder, setDismissSnapReminder] = useState(false);
+  const [savingOneClickSnap, setSavingOneClickSnap] = useState(false);
+  const [snapToast, setSnapToast] = useState<string | null>(null);
 
   const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const prevMonthStr = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, '0')}`;
+
+  // End-of-month / missed-month 1-Click Snapshot Reminder
+  const snapshotMonthsSet = useMemo(
+    () => new Set(snapshots.map((s) => s.snapshot_month.slice(0, 7))),
+    [snapshots],
+  );
+  const daysInCurrentMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const dayOfMonth = now.getDate();
+  const reminderTargetMonth = useMemo(() => {
+    if (dismissSnapReminder) return null;
+    if (daysInCurrentMonth - dayOfMonth <= 2 && !snapshotMonthsSet.has(currentMonthStr)) {
+      return currentMonthStr;
+    }
+    if (dayOfMonth <= 5 && !snapshotMonthsSet.has(prevMonthStr)) {
+      return prevMonthStr;
+    }
+    return null;
+  }, [dismissSnapReminder, daysInCurrentMonth, dayOfMonth, snapshotMonthsSet, currentMonthStr, prevMonthStr]);
+
+  const handleOneClickSnapshot = async (targetMonth: string) => {
+    if (!userId) return;
+    setSavingOneClickSnap(true);
+    try {
+      await refreshLivePrices().catch(() => null);
+      const { data: freshPrices } = await supabase.from('asset_prices').select('*');
+      const computed = computePortfolioPositions(
+        assets,
+        assetTransactions,
+        (freshPrices as AssetPrice[]) ?? [],
+      ).filter((p) => !p.isClosed);
+
+      const invVal = computed.reduce((a, p) => a + p.marketValueEur, 0);
+      const invCost = computed.reduce((a, p) => a + p.costBasisEur, 0);
+      const nw = totalLiquidity + invVal;
+      const assetValues: Record<string, number> = {};
+      const assetPricesMap: Record<string, number> = {};
+      for (const pos of computed) {
+        assetValues[pos.asset.name] = Number(pos.marketValueEur.toFixed(2));
+        assetPricesMap[pos.asset.name] = Number(pos.livePriceEur.toFixed(4));
+      }
+
+      const { error } = await supabase.from('monthly_snapshots').upsert(
+        {
+          user_id: userId,
+          snapshot_month: `${targetMonth}-01`,
+          total_nw_eur: Number(nw.toFixed(2)),
+          total_liquidity_eur: Number(totalLiquidity.toFixed(2)),
+          total_investments_eur: Number(invVal.toFixed(2)),
+          total_invested_cost_eur: Number(invCost.toFixed(2)),
+          details_json: { asset_values: assetValues, asset_prices: assetPricesMap },
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id,snapshot_month' },
+      );
+      if (error) throw error;
+      await reloadAll();
+      setSnapToast(`Prezzi aggiornati e snapshot di ${formatMonthYearLabel(targetMonth)} salvato!`);
+      setTimeout(() => setSnapToast(null), 4500);
+    } finally {
+      setSavingOneClickSnap(false);
+    }
+  };
 
   const nwGoal = settings?.nw_goal_eur ?? 100000;
   const houseGoal = settings?.house_goal_eur ?? 35000;
@@ -308,6 +386,52 @@ export function DashboardPage() {
         </div>
       </div>
 
+      {/* End-of-Month 1-Click Snapshot Reminder */}
+      {snapToast && (
+        <div className="rounded-2xl bg-emerald-500/15 border border-emerald-500/35 px-4 py-3 text-xs sm:text-sm text-emerald-200 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+          <span>{snapToast}</span>
+        </div>
+      )}
+
+      {reminderTargetMonth && (
+        <div className="lg-card !border-indigo-500/35 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-xl bg-indigo-500/20 border border-indigo-500/35 flex items-center justify-center text-indigo-300 shrink-0">
+              <Camera className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="text-sm font-semibold text-white">
+                Promemoria Snapshot —{' '}
+                <span className="capitalize">{formatMonthYearLabel(reminderTargetMonth)}</span>
+              </div>
+              <div className="text-xs text-slate-400">
+                Aggiorna i prezzi live e congela il Patrimonio Netto di fine mese in un click
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={savingOneClickSnap}
+              onClick={() => handleOneClickSnapshot(reminderTargetMonth)}
+              className="lg-btn lg-btn-primary px-3.5 py-2 text-xs"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              {savingOneClickSnap ? 'Salvataggio...' : 'Aggiorna Prezzi & Salva'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDismissSnapReminder(true)}
+              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer"
+              title="Nascondi"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Top 4 Primary KPIs — Separazione Fondo Casa vs Long-Term */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="lg-card p-5">
@@ -517,16 +641,18 @@ export function DashboardPage() {
               </button>
             </div>
           </div>
-          <div className="h-52">
+          <div className="relative h-56">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={allocationData}
                   dataKey="value"
                   nameKey="name"
-                  innerRadius={52}
-                  outerRadius={80}
-                  paddingAngle={2}
+                  innerRadius={62}
+                  outerRadius={88}
+                  paddingAngle={2.5}
+                  stroke="rgba(6, 9, 19, 0.7)"
+                  strokeWidth={2}
                 >
                   {allocationData.map((entry, idx) => (
                     <Cell key={idx} fill={entry.color} />
@@ -534,17 +660,31 @@ export function DashboardPage() {
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#334155',
-                    borderRadius: '12px',
+                    backgroundColor: '#131829',
+                    borderColor: 'rgba(255,255,255,0.16)',
+                    borderRadius: '14px',
                     color: '#f8fafc',
+                    boxShadow: '0 16px 32px rgba(0,0,0,0.6)',
                   }}
-                  itemStyle={{ color: '#f8fafc' }}
-                  labelStyle={{ color: '#94a3b8' }}
-                  formatter={(val: number) => formatEur(val)}
+                  itemStyle={{ color: '#f8fafc', fontSize: '12px', fontWeight: 600 }}
+                  labelStyle={{ color: '#94a3b8', fontSize: '11px' }}
+                  formatter={(val: number, name: string) => [
+                    `${formatEur(val)} (${
+                      totalNetWorth > 0 ? ((val / totalNetWorth) * 100).toFixed(1) : '0.0'
+                    }%)`,
+                    name,
+                  ]}
                 />
               </PieChart>
             </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+              <span className="text-[10px] uppercase tracking-wider text-slate-400 font-medium">
+                Patrimonio
+              </span>
+              <span className="text-sm font-bold text-white font-mono mt-0.5">
+                {formatEur(totalNetWorth, 0)}
+              </span>
+            </div>
           </div>
           <div className="mt-2 space-y-1.5 max-h-28 overflow-y-auto pr-1">
             {allocationData.map((item) => (

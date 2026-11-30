@@ -466,7 +466,95 @@ export function ExpensesPage() {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Apple Wallet Card View + Sort Bar */}
+            <div className="md:hidden space-y-2.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <span className="text-[11px] text-slate-400 shrink-0 mr-1">Ordina:</span>
+                {[
+                  { id: 'date', label: 'Data' },
+                  { id: 'amount', label: 'Importo' },
+                  { id: 'category', label: 'Categoria' },
+                ].map((c) => {
+                  const active = sortBy === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => toggleSort(c.id as typeof sortBy)}
+                      className={`lg-chip-btn !py-1 !px-2.5 !text-[11px] shrink-0 ${
+                        active ? 'lg-chip-btn-active' : ''
+                      }`}
+                    >
+                      {c.label}
+                      {active && (sortDir === 'asc' ? ' ↑' : ' ↓')}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {filteredExpenses.map((e) => {
+                const cat = catMap.get(e.category_id);
+                const sub = e.subcategory_id ? subMap.get(e.subcategory_id) : null;
+                const pm = e.payment_method_id ? pmMap.get(e.payment_method_id) : null;
+                return (
+                  <div
+                    key={e.id}
+                    className="lg-card-nested p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span
+                        className="mt-1 h-3 w-3 rounded-full shrink-0"
+                        style={{ backgroundColor: cat?.color ?? '#6366f1' }}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-semibold text-white text-sm">
+                            {cat?.name ?? '—'}
+                          </span>
+                          {sub && (
+                            <span className="text-xs text-slate-300">• {sub.name}</span>
+                          )}
+                        </div>
+                        {e.notes && (
+                          <div className="text-xs text-slate-400 truncate mt-0.5">{e.notes}</div>
+                        )}
+                        <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono">{e.expense_date}</span>
+                          {pm && <span>• {pm.name}</span>}
+                          {e.recurring_expense_id && (
+                            <span className="inline-flex items-center rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] text-indigo-300">
+                              <Repeat className="h-2.5 w-2.5 mr-0.5" />
+                              Ricorrente
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="font-mono font-bold text-white text-sm mr-1">
+                        {formatEur(e.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEditingExp(e)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExpense(e.id)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-800 text-xs text-slate-400">
