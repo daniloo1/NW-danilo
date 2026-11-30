@@ -195,13 +195,13 @@ export function SettingsPage() {
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Impostazioni &amp; Database</h1>
           <p className="text-sm text-slate-400">
-            Personalizza categorie, sottocategorie, metodo di pagamento standard, PIN e backup
+            Personalizza obiettivi, tag portafoglio, categorie spese, metodo standard, PIN e backup
           </p>
         </div>
         <button
           type="button"
           onClick={handleExportExcel}
-          className="inline-flex items-center gap-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 px-4 py-2 text-sm font-semibold text-emerald-300 cursor-pointer"
+          className="lg-btn lg-btn-emerald px-4 py-2.5 text-sm"
         >
           <Download className="h-4 w-4" />
           Esporta Backup Excel (.xlsx)
@@ -212,32 +212,34 @@ export function SettingsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <form
           onSubmit={handleSaveGoal}
-          className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3"
+          className="lg-card p-5 flex flex-col justify-between gap-4"
         >
-          <h2 className="text-sm font-semibold text-white">Obiettivi (€)</h2>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[11px] text-slate-400 mb-1">Patrimonio Netto</label>
-              <input
-                type="number"
-                value={goalInput}
-                onChange={(e) => setGoalInput(e.target.value)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-slate-400 mb-1">Fondo Casa</label>
-              <input
-                type="number"
-                value={houseGoalInput}
-                onChange={(e) => setHouseGoalInput(e.target.value)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
-              />
+          <div className="space-y-3">
+            <h2 className="text-sm font-semibold text-white">Obiettivi (€)</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1.5">Patrimonio Netto</label>
+                <input
+                  type="number"
+                  value={goalInput}
+                  onChange={(e) => setGoalInput(e.target.value)}
+                  className="lg-input w-full h-10 px-3 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1.5">Fondo Casa</label>
+                <input
+                  type="number"
+                  value={houseGoalInput}
+                  onChange={(e) => setHouseGoalInput(e.target.value)}
+                  className="lg-input w-full h-10 px-3 text-sm font-mono"
+                />
+              </div>
             </div>
           </div>
           <button
             type="submit"
-            className="w-full rounded-xl bg-indigo-500 py-2 text-sm font-semibold text-white cursor-pointer"
+            className="lg-btn lg-btn-primary w-full h-10 text-sm"
           >
             Salva Obiettivi
           </button>
@@ -245,84 +247,95 @@ export function SettingsPage() {
 
         <form
           onSubmit={handleChangePin}
-          className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3"
+          className="lg-card p-5 flex flex-col justify-between gap-4"
         >
-          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-indigo-400" />
-            Cambia Codice PIN (6 cifre)
-          </h2>
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="password"
-              maxLength={6}
-              pattern="[0-9]{6}"
-              required
-              placeholder="PIN attuale"
-              value={currentPin}
-              onChange={(e) => setCurrentPin(e.target.value)}
-              className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
-            />
-            <input
-              type="password"
-              maxLength={6}
-              pattern="[0-9]{6}"
-              required
-              placeholder="Nuovo PIN"
-              value={newPin}
-              onChange={(e) => setNewPin(e.target.value)}
-              className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
-            />
-          </div>
-          {pinMsg && (
-            <div
-              className={`text-xs rounded-lg px-2.5 py-1.5 ${
-                pinMsg.type === 'ok'
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : 'bg-rose-500/15 text-rose-300'
-              }`}
-            >
-              {pinMsg.text}
+          <div className="space-y-3">
+            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-indigo-400" />
+              Cambia Codice PIN (6 cifre)
+            </h2>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1.5">PIN attuale</label>
+                <input
+                  type="password"
+                  maxLength={6}
+                  pattern="[0-9]{6}"
+                  required
+                  placeholder="••••••"
+                  value={currentPin}
+                  onChange={(e) => setCurrentPin(e.target.value)}
+                  className="lg-input w-full h-10 px-3 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1.5">Nuovo PIN</label>
+                <input
+                  type="password"
+                  maxLength={6}
+                  pattern="[0-9]{6}"
+                  required
+                  placeholder="••••••"
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value)}
+                  className="lg-input w-full h-10 px-3 text-sm font-mono"
+                />
+              </div>
             </div>
-          )}
+            {pinMsg && (
+              <div
+                className={`text-xs rounded-xl px-3 py-2 ${
+                  pinMsg.type === 'ok'
+                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                }`}
+              >
+                {pinMsg.text}
+              </div>
+            )}
+          </div>
           <button
             type="submit"
-            className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 py-2 text-sm font-semibold text-white cursor-pointer"
+            className="lg-btn lg-btn-secondary w-full h-10 text-sm"
           >
             Aggiorna PIN
           </button>
         </form>
 
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3">
-          <h2 className="text-sm font-semibold text-white">Metodi di Pagamento</h2>
-          <div className="flex flex-wrap gap-1.5">
-            {paymentMethods.map((pm) => (
-              <button
-                key={pm.id}
-                type="button"
-                onClick={() => setDefaultPm(pm.id)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
-                  pm.is_default
-                    ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-200'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                {pm.name} {pm.is_default && '★'}
-              </button>
-            ))}
+        <div className="lg-card p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-white">Metodi di Pagamento</h2>
+              <span className="text-[11px] text-slate-400">Tocca per predefinito</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {paymentMethods.map((pm) => (
+                <button
+                  key={pm.id}
+                  type="button"
+                  onClick={() => setDefaultPm(pm.id)}
+                  className={`lg-chip-btn ${pm.is_default ? 'lg-chip-btn-active' : ''}`}
+                >
+                  <span>{pm.name}</span>
+                  {pm.is_default && <span className="text-amber-300 text-[11px]">★</span>}
+                </button>
+              ))}
+            </div>
           </div>
-          <form onSubmit={handleAddPaymentMethod} className="flex gap-2">
+          <form onSubmit={handleAddPaymentMethod} className="flex items-center gap-2">
             <input
               type="text"
-              placeholder="Nuovo metodo..."
+              placeholder="Nuovo metodo (es. Satispay)..."
               value={newPmName}
               onChange={(e) => setNewPmName(e.target.value)}
-              className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-white"
+              className="lg-input flex-1 min-w-0 h-10 px-3 text-sm"
             />
             <button
               type="submit"
-              className="rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+              className="lg-btn lg-btn-primary h-10 px-4 text-xs shrink-0"
             >
-              +
+              <Plus className="h-3.5 w-3.5" />
+              Aggiungi
             </button>
           </form>
         </div>
@@ -330,54 +343,68 @@ export function SettingsPage() {
 
       {/* Tag Obiettivo Asset & Conti */}
       <div className="lg-card p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-white">Tag Obiettivo per Asset &amp; Conti</h2>
-            <p className="text-xs text-slate-400">
-              Crea nuovi tag (es. Pensione, Trading, Emergenza) selezionabili nel Portafoglio
-            </p>
-          </div>
-          <form onSubmit={handleAddAssetGoal} className="flex flex-wrap items-center gap-2">
-            <input
-              type="color"
-              value={newGoalColor}
-              onChange={(e) => setNewGoalColor(e.target.value)}
-              className="h-9 w-9 rounded-lg bg-slate-950 border border-slate-700 cursor-pointer"
-            />
+        <div>
+          <h2 className="text-sm font-semibold text-white">Tag Obiettivo per Asset &amp; Conti</h2>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Personalizza i bucket del portafoglio (es. Pensione, Trading, Emergenza) selezionabili su ogni asset o conto
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleAddAssetGoal}
+          className="lg-card-nested p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
+        >
+          <div className="sm:col-span-5 flex items-center gap-2.5">
+            <label
+              className="lg-color-dot"
+              style={{ backgroundColor: newGoalColor }}
+              title="Scegli colore tag"
+            >
+              <input
+                type="color"
+                value={newGoalColor}
+                onChange={(e) => setNewGoalColor(e.target.value)}
+              />
+            </label>
             <input
               type="text"
               placeholder="Nome tag (es. Pensione)..."
               value={newGoalLabel}
               onChange={(e) => setNewGoalLabel(e.target.value)}
-              className="lg-input px-3 py-1.5 text-sm"
+              className="lg-input flex-1 min-w-0 h-10 px-3 text-sm"
             />
+          </div>
+          <div className="sm:col-span-4">
             <input
               type="number"
-              placeholder="Target € (opz.)"
+              placeholder="Target € (opzionale)"
               value={newGoalTarget}
               onChange={(e) => setNewGoalTarget(e.target.value)}
-              className="lg-input w-32 px-3 py-1.5 text-sm font-mono"
+              className="lg-input w-full h-10 px-3 text-sm font-mono"
             />
+          </div>
+          <div className="sm:col-span-3">
             <button
               type="submit"
-              className="lg-btn lg-btn-primary px-3 py-2 text-xs"
+              className="lg-btn lg-btn-primary w-full h-10 px-4 text-xs sm:text-sm"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-4 w-4" />
               Aggiungi Tag
             </button>
-          </form>
-        </div>
+          </div>
+        </form>
+
         <div className="flex flex-wrap gap-2">
           {assetGoals.map((g) => (
             <div
               key={g.id}
-              className="lg-card-nested inline-flex items-center gap-2 px-3 py-1.5 text-xs"
+              className="lg-chip-btn !cursor-default"
             >
-              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: g.color }} />
+              <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
               <span className="font-semibold text-white">{g.label}</span>
               {g.target_eur && (
-                <span className="text-slate-400 font-mono">
-                  (target {Number(g.target_eur).toLocaleString('it-IT')} €)
+                <span className="text-slate-400 font-mono text-[11px]">
+                  • {Number(g.target_eur).toLocaleString('it-IT')} €
                 </span>
               )}
               {g.slug !== 'long_term' && g.slug !== 'house' && (
@@ -397,27 +424,37 @@ export function SettingsPage() {
 
       {/* Categories & Subcategories Manager */}
       <div className="lg-card p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-white">Categorie &amp; Sottocategorie Spese</h2>
-          <form onSubmit={handleAddCategory} className="flex gap-2">
-            <input
-              type="color"
-              value={newCatColor}
-              onChange={(e) => setNewCatColor(e.target.value)}
-              className="h-9 w-9 rounded-lg bg-slate-950 border border-slate-700 cursor-pointer"
-            />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Categorie &amp; Sottocategorie Spese</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Gestisci le categorie principali e le rispettive sottocategorie dei menu a tendina
+            </p>
+          </div>
+          <form onSubmit={handleAddCategory} className="flex items-center gap-2.5">
+            <label
+              className="lg-color-dot"
+              style={{ backgroundColor: newCatColor }}
+              title="Scegli colore categoria"
+            >
+              <input
+                type="color"
+                value={newCatColor}
+                onChange={(e) => setNewCatColor(e.target.value)}
+              />
+            </label>
             <input
               type="text"
               placeholder="Nuova categoria..."
               value={newCatName}
               onChange={(e) => setNewCatName(e.target.value)}
-              className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-white"
+              className="lg-input flex-1 sm:w-52 h-10 px-3 text-sm"
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1 rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+              className="lg-btn lg-btn-primary h-10 px-4 text-xs sm:text-sm shrink-0"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-4 w-4" />
               Categoria
             </button>
           </form>
@@ -429,7 +466,7 @@ export function SettingsPage() {
             return (
               <div
                 key={cat.id}
-                className="rounded-xl bg-slate-950 border border-slate-800 p-4 space-y-3"
+                className="lg-card-nested p-4 space-y-3"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 font-semibold text-white text-sm">
@@ -444,7 +481,7 @@ export function SettingsPage() {
                   {subs.map((sub) => (
                     <span
                       key={sub.id}
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-900 border border-slate-800 px-2 py-1 text-xs text-slate-300"
+                      className="lg-chip-btn !py-1 !px-2.5 !text-[11px] !cursor-default"
                     >
                       {sub.name}
                       <button
@@ -460,7 +497,7 @@ export function SettingsPage() {
                     </span>
                   ))}
                 </div>
-                <div className="flex gap-1.5">
+                <div className="flex gap-2">
                   <input
                     type="text"
                     placeholder="Aggiungi sottocategoria..."
@@ -468,14 +505,14 @@ export function SettingsPage() {
                     onChange={(e) =>
                       setSubInputs((prev) => ({ ...prev, [cat.id]: e.target.value }))
                     }
-                    className="flex-1 rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1 text-xs text-white"
+                    className="lg-input flex-1 min-w-0 h-9 px-3 text-xs"
                   />
                   <button
                     type="button"
                     onClick={() => handleAddSubcategory(cat.id)}
-                    className="rounded-lg bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-xs text-slate-200 cursor-pointer"
+                    className="lg-btn lg-btn-secondary h-9 px-3 text-xs shrink-0"
                   >
-                    +
+                    <Plus className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>

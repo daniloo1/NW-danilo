@@ -25,6 +25,29 @@ export const MONTH_LABELS = [
   'Dic',
 ];
 
+const FULL_MONTHS_IT = [
+  'gennaio',
+  'febbraio',
+  'marzo',
+  'aprile',
+  'maggio',
+  'giugno',
+  'luglio',
+  'agosto',
+  'settembre',
+  'ottobre',
+  'novembre',
+  'dicembre',
+];
+
+/** Formatta "2026-11" o "2026-11-01" come "novembre 26". */
+export function formatMonthYearLabel(ym: string): string {
+  const year = ym.slice(2, 4);
+  const mIdx = Number(ym.slice(5, 7)) - 1;
+  const monthName = FULL_MONTHS_IT[mIdx] ?? ym.slice(5, 7);
+  return `${monthName} ${year}`;
+}
+
 export function formatEur(value: number, decimals = 2): string {
   return new Intl.NumberFormat('it-IT', {
     style: 'currency',

@@ -6,6 +6,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -14,7 +15,7 @@ import {
 import { Camera, Trash2 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { supabase } from '../lib/supabase';
-import { formatEur } from '../lib/financeMath';
+import { formatEur, formatMonthYearLabel } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
 
 export function SnapshotsPage() {
@@ -47,7 +48,7 @@ export function SnapshotsPage() {
   const trendData = useMemo(
     () =>
       filteredSnapshots.map((s) => ({
-        label: s.snapshot_month.slice(0, 7),
+        label: formatMonthYearLabel(s.snapshot_month),
         nw: Number(s.total_nw_eur),
         liquidity: Number(s.total_liquidity_eur),
         investments: Number(s.total_investments_eur),
@@ -62,7 +63,7 @@ export function SnapshotsPage() {
         const prev = globalIdx > 0 ? snapshots[globalIdx - 1].total_nw_eur : null;
         const delta = prev !== null ? Number((snap.total_nw_eur - prev).toFixed(2)) : 0;
         return {
-          label: snap.snapshot_month.slice(0, 7),
+          label: formatMonthYearLabel(snap.snapshot_month),
           delta,
         };
       }),
@@ -176,9 +177,9 @@ export function SnapshotsPage() {
             <h2 className="text-sm font-semibold text-white mb-4">
               Andamento Net Worth, Liquidità &amp; Investimenti
             </h2>
-            <div className="h-60">
+            <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={trendData}>
+                <AreaChart data={trendData} margin={{ top: 8, right: 24, left: 0, bottom: 4 }}>
                   <defs>
                     <linearGradient id="snapNwGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} />
@@ -186,7 +187,7 @@ export function SnapshotsPage() {
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} />
+                  <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} interval="preserveStartEnd" />
                   <YAxis stroke="#94a3b8" fontSize={11} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
                   <Tooltip
                     contentStyle={{
@@ -198,6 +199,12 @@ export function SnapshotsPage() {
                     itemStyle={{ color: '#f8fafc' }}
                     labelStyle={{ color: '#94a3b8' }}
                     formatter={(val: number) => formatEur(val)}
+                  />
+                  <Legend
+                    verticalAlign="bottom"
+                    height={30}
+                    iconType="circle"
+                    wrapperStyle={{ fontSize: '12px', paddingTop: '6px' }}
                   />
                   <Area
                     type="monotone"
@@ -229,7 +236,7 @@ export function SnapshotsPage() {
           </div>
 
           <div className="lg-card p-5">
-            <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h2 className="text-sm font-semibold text-white">
                 {barMode === 'monthly' ? 'Variazione Mensile (Δ €)' : 'Confronto Annuale Net Worth'}
               </h2>
@@ -254,12 +261,12 @@ export function SnapshotsPage() {
                 </button>
               </div>
             </div>
-            <div className="h-60">
+            <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 {barMode === 'monthly' ? (
-                  <BarChart data={monthlyDeltaData}>
+                  <BarChart data={monthlyDeltaData} margin={{ top: 8, right: 20, left: 0, bottom: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} />
+                    <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} interval="preserveStartEnd" />
                     <YAxis stroke="#94a3b8" fontSize={11} />
                     <Tooltip
                       contentStyle={{
@@ -272,14 +279,20 @@ export function SnapshotsPage() {
                       labelStyle={{ color: '#94a3b8' }}
                       formatter={(val: number) => formatEur(val)}
                     />
-                    <Bar dataKey="delta" name="Δ Mese" radius={[6, 6, 0, 0]}>
+                    <Legend
+                      verticalAlign="bottom"
+                      height={30}
+                      iconType="circle"
+                      wrapperStyle={{ fontSize: '12px', paddingTop: '6px' }}
+                    />
+                    <Bar dataKey="delta" name="Δ Mese (€)" radius={[6, 6, 0, 0]}>
                       {monthlyDeltaData.map((entry, idx) => (
                         <Cell key={idx} fill={entry.delta >= 0 ? '#10b981' : '#f43f5e'} />
                       ))}
                     </Bar>
                   </BarChart>
                 ) : (
-                  <BarChart data={annualSummaryData}>
+                  <BarChart data={annualSummaryData} margin={{ top: 8, right: 20, left: 0, bottom: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="label" stroke="#94a3b8" fontSize={12} />
                     <YAxis stroke="#94a3b8" fontSize={11} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
@@ -293,6 +306,12 @@ export function SnapshotsPage() {
                       itemStyle={{ color: '#f8fafc' }}
                       labelStyle={{ color: '#94a3b8' }}
                       formatter={(val: number) => formatEur(val)}
+                    />
+                    <Legend
+                      verticalAlign="bottom"
+                      height={30}
+                      iconType="circle"
+                      wrapperStyle={{ fontSize: '12px', paddingTop: '6px' }}
                     />
                     <Bar dataKey="nw" name="Net Worth Fine Anno" fill="#6366f1" radius={[6, 6, 0, 0]} />
                     <Bar dataKey="delta" name="Crescita nell'anno" fill="#10b981" radius={[6, 6, 0, 0]} />
@@ -324,8 +343,8 @@ export function SnapshotsPage() {
               const delta = prev !== null ? snap.total_nw_eur - prev : null;
               return (
                 <tr key={snap.id} className="hover:bg-white/[0.03]">
-                  <td className="py-3 font-mono font-medium text-white">
-                    {snap.snapshot_month.slice(0, 7)}
+                  <td className="py-3 font-mono font-medium text-white capitalize">
+                    {formatMonthYearLabel(snap.snapshot_month)}
                   </td>
                   <td className="py-3 text-right font-mono text-sky-300">
                     {formatEur(snap.total_liquidity_eur)}

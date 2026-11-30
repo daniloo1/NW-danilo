@@ -358,12 +358,14 @@ export function ExpenseAnalysisPage() {
                       setDrillCatId(r.category.id);
                       setDrillSubId('ALL');
                     }}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium border transition cursor-pointer ${
-                      r.category.id === drillRow.category.id
-                        ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-200'
-                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                    className={`lg-chip-btn ${
+                      r.category.id === drillRow.category.id ? 'lg-chip-btn-active' : ''
                     }`}
                   >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: r.category.color }}
+                    />
                     {r.category.name}
                   </button>
                 ))}

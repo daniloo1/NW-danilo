@@ -6,6 +6,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -26,7 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
-import { computeMonthlyCashflow, formatEur, formatPct, MONTH_LABELS } from '../lib/financeMath';
+import { computeMonthlyCashflow, formatEur, formatMonthYearLabel, formatPct, MONTH_LABELS } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
 import type { Category } from '../types/finance';
 
@@ -207,7 +208,7 @@ export function DashboardPage() {
   // NW Trend chart data (snapshots + Oggi)
   const nwTrendData = useMemo(() => {
     const pts = snapshots.map((s) => ({
-      label: s.snapshot_month.slice(0, 7),
+      label: formatMonthYearLabel(s.snapshot_month),
       nw: Number(s.total_nw_eur),
       investments: Number(s.total_investments_eur),
     }));
@@ -440,11 +441,11 @@ export function DashboardPage() {
 
       {/* Charts Row: NW Trend + Asset Allocation */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+        <div className="lg:col-span-2 lg-card p-5">
           <h2 className="text-sm font-semibold text-white mb-4">Trend Patrimonio Netto</h2>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={nwTrendData}>
+              <AreaChart data={nwTrendData} margin={{ top: 8, right: 20, left: 0, bottom: 4 }}>
                 <defs>
                   <linearGradient id="nwGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} />
@@ -452,8 +453,8 @@ export function DashboardPage() {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="label" stroke="#94a3b8" fontSize={12} />
-                <YAxis stroke="#94a3b8" fontSize={12} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
+                <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} interval="preserveStartEnd" />
+                <YAxis stroke="#94a3b8" fontSize={11} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#0f172a',
@@ -464,6 +465,12 @@ export function DashboardPage() {
                   itemStyle={{ color: '#f8fafc' }}
                   labelStyle={{ color: '#94a3b8' }}
                   formatter={(val: number) => formatEur(val)}
+                />
+                <Legend
+                  verticalAlign="bottom"
+                  height={28}
+                  iconType="circle"
+                  wrapperStyle={{ fontSize: '12px', paddingTop: '6px' }}
                 />
                 <Area
                   type="monotone"
@@ -487,9 +494,9 @@ export function DashboardPage() {
         </div>
 
         <div className="lg-card p-5 flex flex-col">
-          <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <h2 className="text-sm font-semibold text-white">Asset Allocation</h2>
-            <div className="lg-segmented">
+            <div className="lg-segmented shrink-0">
               <button
                 type="button"
                 onClick={() => setPieMode('goal')}
