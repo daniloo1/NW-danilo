@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { APP_THEMES, useTheme } from '../context/ThemeContext';
 import { computeMonthlyCashflow, formatEur, formatMonthYearLabel, formatPct, MONTH_LABELS } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
 import type { Category } from '../types/finance';
@@ -74,6 +75,7 @@ export function DashboardPage() {
     toggleAssetFavorite,
   } = useFinance();
 
+  const { theme, setTheme } = useTheme();
   const now = new Date();
   const currentYear = now.getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
@@ -288,23 +290,43 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Dashboard Patrimonio</h1>
           <p className="text-sm text-slate-400">
             Panoramica aggiornata al {now.toLocaleDateString('it-IT', { dateStyle: 'long' })}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-slate-400">Anno:</label>
-          <LiquidSelect
-            value={String(selectedYear)}
-            onChange={(val) => setSelectedYear(Number(val))}
-            alignMenu="right"
-            size="xs"
-            className="w-24"
-            options={[2025, 2026, 2027].map((y) => ({ value: String(y), label: String(y) }))}
-          />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="lg-segmented" title="Tema interfaccia">
+            {APP_THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTheme(t.id)}
+                className={`lg-segmented-btn !px-2.5 !py-1 !text-[11px] ${
+                  theme === t.id ? 'lg-segmented-btn-active' : ''
+                }`}
+              >
+                <span
+                  className="h-2 w-2 rounded-full shrink-0 border border-white/30"
+                  style={{ backgroundColor: t.dotColor }}
+                />
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-slate-400">Anno:</label>
+            <LiquidSelect
+              value={String(selectedYear)}
+              onChange={(val) => setSelectedYear(Number(val))}
+              alignMenu="right"
+              size="xs"
+              className="w-24"
+              options={[2025, 2026, 2027].map((y) => ({ value: String(y), label: String(y) }))}
+            />
+          </div>
         </div>
       </div>
 
@@ -330,7 +352,7 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl bg-slate-900/80 border border-sky-500/30 p-5">
+        <div className="lg-card !border-sky-500/30 p-5">
           <div className="flex items-center justify-between text-sky-300 text-xs font-medium">
             <span>Fondo Casa (Breve Termine)</span>
             <Home className="h-4 w-4 text-sky-400" />
@@ -355,7 +377,7 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl bg-slate-900/80 border border-emerald-500/30 p-5">
+        <div className="lg-card !border-emerald-500/30 p-5">
           <div className="flex items-center justify-between text-emerald-300 text-xs font-medium">
             <span>Portafoglio Long-Term</span>
             <TrendingUp className="h-4 w-4 text-emerald-400" />
@@ -370,7 +392,7 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+        <div className="lg-card p-5">
           <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
             <span>Liquidità Operativa &amp; P&amp;L Tot</span>
             {totalPortfolioPnl >= 0 ? (
@@ -399,7 +421,7 @@ export function DashboardPage() {
 
       {/* Secondary Monthly KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-slate-900/60 border border-slate-800/80 p-4 flex items-center justify-between">
+        <div className="lg-card p-4 flex items-center justify-between">
           <div>
             <div className="text-xs text-slate-400">Stipendio medio ({selectedYear})</div>
             <div className="text-lg font-bold text-white mt-0.5">{formatEur(avgSalary)}</div>
@@ -408,7 +430,7 @@ export function DashboardPage() {
           <Wallet className="h-8 w-8 text-slate-700" />
         </div>
 
-        <div className="rounded-2xl bg-slate-900/60 border border-slate-800/80 p-4 flex items-center justify-between">
+        <div className="lg-card p-4 flex items-center justify-between">
           <div>
             <div className="text-xs text-slate-400">Spese mese corrente</div>
             <div className="text-lg font-bold text-white mt-0.5">{formatEur(currentMonthSpend)}</div>
@@ -416,12 +438,12 @@ export function DashboardPage() {
               {spendDeltaPrev >= 0 ? `+${formatEur(spendDeltaPrev)}` : formatEur(spendDeltaPrev)} vs mese scorso
             </div>
           </div>
-          <div className="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">
+          <div className="text-xs font-medium px-2.5 py-1 rounded-lg bg-white/5 text-slate-300">
             {currentMonthExpenses.length} mov.
           </div>
         </div>
 
-        <div className="rounded-2xl bg-slate-900/60 border border-slate-800/80 p-4 flex items-center justify-between">
+        <div className="lg-card p-4 flex items-center justify-between">
           <div>
             <div className="text-xs text-slate-400">Risparmio mensile stimato</div>
             <div

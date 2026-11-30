@@ -7,6 +7,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Receipt,
   RefreshCw,
@@ -30,8 +32,19 @@ const NAV_ITEMS = [
 export function Layout({ children }: { children: React.ReactNode }) {
   const { handleRefreshPrices, refreshingPrices, lastPriceUpdate, signOut } = useFinance();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
+    () => localStorage.getItem('nw-sidebar-collapsed') === '1',
+  );
   const [quickExpOpen, setQuickExpOpen] = useState(false);
   const [priceToast, setPriceToast] = useState<string | null>(null);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem('nw-sidebar-collapsed', next ? '1' : '0');
+      return next;
+    });
+  };
 
   const showToast = (msg: string) => {
     setPriceToast(msg);
@@ -52,17 +65,48 @@ export function Layout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row">
+    <div className="min-h-screen text-slate-100 flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-slate-900/70 border-r border-slate-800/80 backdrop-blur-xl z-30">
-        <div className="p-5 border-b border-slate-800/80 flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-bold">
-            NW
+      <aside
+        className={`hidden md:flex md:flex-col md:fixed md:inset-y-0 lg-sidebar border-r backdrop-blur-xl z-30 transition-all duration-200 ${
+          sidebarCollapsed ? 'md:w-20' : 'md:w-64'
+        }`}
+      >
+        <div
+          className={`border-b border-white/10 flex items-center ${
+            sidebarCollapsed ? 'flex-col gap-2.5 p-3' : 'justify-between p-4'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className="h-9 w-9 shrink-0 rounded-xl flex items-center justify-center font-bold border"
+              style={{
+                backgroundColor: 'var(--lg-accent-soft)',
+                borderColor: 'var(--lg-accent-border)',
+                color: 'var(--lg-accent-text)',
+              }}
+            >
+              NW
+            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="font-bold text-white leading-tight truncate">NW Danilo</div>
+                <div className="text-[11px] text-slate-400 truncate">Personal Finance Hub</div>
+              </div>
+            )}
           </div>
-          <div>
-            <div className="font-bold text-white leading-tight">NW Danilo</div>
-            <div className="text-[11px] text-slate-400">Personal Finance Hub</div>
-          </div>
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            title={sidebarCollapsed ? 'Espandi menu' : 'Comprimi menu'}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
         </div>
 
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
@@ -73,32 +117,36 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 key={item.to}
                 to={item.to}
                 end={item.to === '/'}
+                title={sidebarCollapsed ? item.label : undefined}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
+                  `flex items-center ${
+                    sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
+                  } py-2.5 rounded-xl text-sm font-medium transition ${
                     isActive
-                      ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+                      ? 'lg-nav-active'
+                      : 'text-slate-400 hover:text-slate-100 hover:bg-white/5 border border-transparent'
                   }`
                 }
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
               </NavLink>
             );
           })}
         </nav>
 
-        <div className="p-3 border-t border-slate-800/80 space-y-2">
+        <div className="p-3 border-t border-white/10 space-y-2">
           <button
             type="button"
             onClick={onRefresh}
             disabled={refreshingPrices}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+            title="Aggiorna Prezzi Live"
+            className="lg-btn lg-btn-emerald w-full px-3 py-2 text-xs"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshingPrices ? 'animate-spin' : ''}`} />
-            {refreshingPrices ? 'Aggiornamento...' : 'Aggiorna Prezzi Live'}
+            <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${refreshingPrices ? 'animate-spin' : ''}`} />
+            {!sidebarCollapsed && (refreshingPrices ? 'Aggiornamento...' : 'Aggiorna Prezzi Live')}
           </button>
-          {lastPriceUpdate && (
+          {!sidebarCollapsed && lastPriceUpdate && (
             <div className="text-[11px] text-slate-500 text-center">
               Prezzi: {new Date(lastPriceUpdate).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}
             </div>
@@ -106,18 +154,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={signOut}
+            title="Blocca / Esci"
             className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 text-xs font-medium transition cursor-pointer"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Blocca / Esci
+            <LogOut className="h-3.5 w-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>Blocca / Esci</span>}
           </button>
         </div>
       </aside>
 
       {/* Mobile Header */}
-      <header className="md:hidden sticky top-0 z-40 bg-slate-900/90 backdrop-blur-lg border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+      <header className="md:hidden sticky top-0 z-40 lg-sidebar backdrop-blur-lg border-b px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-lg bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-bold text-xs">
+          <div
+            className="h-8 w-8 rounded-lg flex items-center justify-center font-bold text-xs border"
+            style={{
+              backgroundColor: 'var(--lg-accent-soft)',
+              borderColor: 'var(--lg-accent-border)',
+              color: 'var(--lg-accent-text)',
+            }}
+          >
             NW
           </div>
           <span className="font-bold text-white">NW Danilo</span>
@@ -135,7 +191,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="p-2 rounded-lg bg-slate-800 text-slate-200"
+            className="p-2 rounded-lg bg-white/10 text-slate-200"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -144,7 +200,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Nav Drawer */}
       {mobileOpen && (
-        <div className="md:hidden fixed inset-0 top-14 z-30 bg-slate-950/95 backdrop-blur-xl p-4 flex flex-col justify-between">
+        <div className="md:hidden fixed inset-0 top-14 z-30 lg-sidebar backdrop-blur-xl p-4 flex flex-col justify-between">
           <nav className="space-y-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -156,9 +212,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   onClick={() => setMobileOpen(false)}
                   className={({ isActive }) =>
                     `flex items-center gap-3 px-4 py-3 rounded-xl text-base font-medium ${
-                      isActive
-                        ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
-                        : 'text-slate-300'
+                      isActive ? 'lg-nav-active' : 'text-slate-300'
                     }`
                   }
                 >
@@ -180,7 +234,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 w-full md:pl-64">
+      <main
+        className={`flex-1 min-w-0 w-full transition-all duration-200 ${
+          sidebarCollapsed ? 'md:pl-20' : 'md:pl-64'
+        }`}
+      >
         <div className="max-w-7xl mx-auto p-3.5 sm:p-4 md:p-8 pb-28 md:pb-12">
           {priceToast && (
             <div className="mb-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-4 py-2.5 text-sm text-emerald-200 flex items-center justify-between">
@@ -198,7 +256,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <button
         type="button"
         onClick={() => setQuickExpOpen(true)}
-        className="hidden md:inline-flex fixed bottom-6 right-6 z-40 items-center gap-2 rounded-full bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-3 text-sm font-semibold shadow-lg shadow-indigo-500/30 transition cursor-pointer"
+        className="hidden md:inline-flex lg-btn lg-btn-primary fixed bottom-6 right-6 z-40 !rounded-full px-4 py-3 text-sm"
         title="Inserisci Spesa Rapida"
       >
         <Plus className="h-4 w-4" />
@@ -206,13 +264,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </button>
 
       {/* Mobile Bottom Navigation Bar + Quick Add */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur-xl border-t border-slate-800 px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 lg-sidebar backdrop-blur-xl border-t px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around">
         <NavLink
           to="/"
           end
           className={({ isActive }) =>
             `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
-              isActive ? 'text-indigo-400' : 'text-slate-400'
+              isActive ? 'text-white' : 'text-slate-400'
             }`
           }
         >
@@ -223,7 +281,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           to="/spese"
           className={({ isActive }) =>
             `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
-              isActive ? 'text-indigo-400' : 'text-slate-400'
+              isActive ? 'text-white' : 'text-slate-400'
             }`
           }
         >
@@ -234,7 +292,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           type="button"
           onClick={() => setQuickExpOpen(true)}
           aria-label="Inserimento Spesa Rapido"
-          className="-mt-5 h-12 w-12 rounded-full bg-indigo-500 hover:bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-500/40 border-4 border-slate-950 cursor-pointer"
+          className="lg-btn-primary -mt-5 h-12 w-12 !rounded-full flex items-center justify-center border-4 border-[var(--lg-bg-canvas)] cursor-pointer"
         >
           <Plus className="h-6 w-6" />
         </button>

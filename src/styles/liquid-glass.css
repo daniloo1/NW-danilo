@@ -1,23 +1,121 @@
 /* ==========================================================================
-   NW Danilo — Apple Liquid Glass (Opaque) Design System
-   Centralized design tokens & reusable UI rules for consistent styling.
+   NW Danilo — Apple Liquid Glass (Opaque) Design System & Multi-Theme Tokens
+   Themes:
+     - midnight (Default: Deep Midnight + Indigo / Sky)
+     - bordeaux (Luxury: Velvet Plum / Bordeaux + Electric Amethyst)
+     - obsidian (Private Banking: Obsidian Charcoal + Champagne Gold / Emerald)
    ========================================================================== */
 
-:root {
+:root,
+[data-theme="midnight"] {
   color-scheme: dark;
   --lg-bg-canvas: #060913;
+  --lg-bg-glow-1: rgba(99, 102, 241, 0.13);
+  --lg-bg-glow-2: rgba(14, 165, 233, 0.08);
+
   --lg-surface-top: #1a2033;
   --lg-surface-bottom: #111625;
   --lg-surface-nested: #0b0f1b;
+  --lg-sidebar-bg: rgba(14, 19, 34, 0.92);
+
   --lg-control-top: #1c2338;
   --lg-control-bottom: #131829;
+  --lg-popover-top: #1d243a;
+  --lg-popover-bottom: #121727;
+
+  --lg-seg-top: #161c2d;
+  --lg-seg-bottom: #0f1422;
+  --lg-seg-active-top: #394463;
+  --lg-seg-active-bottom: #262f48;
+
   --lg-border: rgba(255, 255, 255, 0.11);
-  --lg-border-strong: rgba(255, 255, 255, 0.18);
+  --lg-border-strong: rgba(255, 255, 255, 0.19);
   --lg-highlight: rgba(255, 255, 255, 0.09);
+
   --lg-accent: #6366f1;
   --lg-accent-strong: #4f46e5;
+  --lg-accent-soft: rgba(99, 102, 241, 0.18);
+  --lg-accent-border: rgba(129, 140, 248, 0.42);
+  --lg-accent-text: #a5b4fc;
+  --lg-btn-primary-top: #6b70f7;
+  --lg-btn-primary-bottom: #4f46e5;
+  --lg-btn-primary-text: #ffffff;
+  --lg-btn-primary-shadow: rgba(99, 102, 241, 0.65);
+
   --lg-radius-card: 1.25rem;
   --lg-radius-control: 0.875rem;
+}
+
+/* Luxury Bordeaux & Violet Theme */
+[data-theme="bordeaux"] {
+  --lg-bg-canvas: #0b070d;
+  --lg-bg-glow-1: rgba(123, 17, 58, 0.24);
+  --lg-bg-glow-2: rgba(163, 85, 201, 0.14);
+
+  --lg-surface-top: #211226;
+  --lg-surface-bottom: #140b18;
+  --lg-surface-nested: #0e0712;
+  --lg-sidebar-bg: rgba(19, 10, 24, 0.94);
+
+  --lg-control-top: #27152e;
+  --lg-control-bottom: #180d1d;
+  --lg-popover-top: #291630;
+  --lg-popover-bottom: #170c1c;
+
+  --lg-seg-top: #1d1023;
+  --lg-seg-bottom: #120917;
+  --lg-seg-active-top: #7b113a;
+  --lg-seg-active-bottom: #560b29;
+
+  --lg-border: rgba(220, 208, 229, 0.12);
+  --lg-border-strong: rgba(220, 208, 229, 0.22);
+  --lg-highlight: rgba(248, 245, 250, 0.09);
+
+  --lg-accent: #a355c9;
+  --lg-accent-strong: #7b113a;
+  --lg-accent-soft: rgba(123, 17, 58, 0.34);
+  --lg-accent-border: rgba(163, 85, 201, 0.45);
+  --lg-accent-text: #e2c6f3;
+  --lg-btn-primary-top: #9d174d;
+  --lg-btn-primary-bottom: #701036;
+  --lg-btn-primary-text: #fdf4ff;
+  --lg-btn-primary-shadow: rgba(157, 23, 77, 0.65);
+}
+
+/* Private Banking Obsidian & Champagne Gold Theme */
+[data-theme="obsidian"] {
+  --lg-bg-canvas: #080c0e;
+  --lg-bg-glow-1: rgba(212, 175, 55, 0.13);
+  --lg-bg-glow-2: rgba(16, 185, 129, 0.09);
+
+  --lg-surface-top: #171f25;
+  --lg-surface-bottom: #0f1519;
+  --lg-surface-nested: #0a0f12;
+  --lg-sidebar-bg: rgba(13, 18, 22, 0.94);
+
+  --lg-control-top: #1c262d;
+  --lg-control-bottom: #12191e;
+  --lg-popover-top: #1e2830;
+  --lg-popover-bottom: #12181d;
+
+  --lg-seg-top: #151c22;
+  --lg-seg-bottom: #0d1216;
+  --lg-seg-active-top: #d4af37;
+  --lg-seg-active-bottom: #a88723;
+
+  --lg-border: rgba(212, 175, 55, 0.16);
+  --lg-border-strong: rgba(212, 175, 55, 0.32);
+  --lg-highlight: rgba(243, 229, 171, 0.08);
+
+  --lg-accent: #d4af37;
+  --lg-accent-strong: #aa8c2c;
+  --lg-accent-soft: rgba(212, 175, 55, 0.18);
+  --lg-accent-border: rgba(212, 175, 55, 0.45);
+  --lg-accent-text: #f3e5ab;
+  --lg-btn-primary-top: #e0bd48;
+  --lg-btn-primary-bottom: #b89425;
+  --lg-btn-primary-text: #080c0e;
+  --lg-btn-primary-shadow: rgba(212, 175, 55, 0.45);
 }
 
 /* Primary opaque Apple Liquid Glass card */
@@ -27,24 +125,36 @@
   border-radius: var(--lg-radius-card);
   box-shadow:
     inset 0 1px 0 var(--lg-highlight),
-    0 18px 40px -20px rgba(0, 0, 0, 0.75);
+    0 18px 40px -20px rgba(0, 0, 0, 0.78);
 }
 
 /* Nested recessed card / row */
 .lg-card-nested {
   background: var(--lg-surface-nested);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--lg-border);
   border-radius: 1rem;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 /* Modal / Popover opaque Liquid Glass surface */
 .lg-popover {
-  background: linear-gradient(180deg, #1d243a 0%, #121727 100%);
+  background: linear-gradient(180deg, var(--lg-popover-top) 0%, var(--lg-popover-bottom) 100%);
   border: 1px solid var(--lg-border-strong);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
     0 24px 50px -12px rgba(0, 0, 0, 0.85);
+}
+
+/* Sidebar & Mobile Bars */
+.lg-sidebar {
+  background: var(--lg-sidebar-bg);
+  border-color: var(--lg-border);
+}
+
+.lg-nav-active {
+  background: var(--lg-accent-soft);
+  border: 1px solid var(--lg-accent-border);
+  color: var(--lg-accent-text);
 }
 
 /* Apple-style opaque Liquid Glass segmented control */
@@ -58,7 +168,7 @@
   overflow-x: auto;
   scrollbar-width: none;
   border-radius: 9999px;
-  background: linear-gradient(180deg, #161c2d 0%, #0f1422 100%);
+  background: linear-gradient(180deg, var(--lg-seg-top) 0%, var(--lg-seg-bottom) 100%);
   border: 1px solid var(--lg-border);
   box-shadow:
     inset 0 1px 2px rgba(0, 0, 0, 0.55),
@@ -99,17 +209,21 @@
 }
 
 .lg-segmented-btn-active {
-  background: linear-gradient(180deg, #394463 0%, #262f48 100%);
+  background: linear-gradient(180deg, var(--lg-seg-active-top) 0%, var(--lg-seg-active-bottom) 100%);
   color: #ffffff;
   font-weight: 600;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
     0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
+[data-theme="obsidian"] .lg-segmented-btn-active {
+  color: #080c0e;
+}
+
 .lg-segmented-btn-active:hover {
-  background: linear-gradient(180deg, #404c6e 0%, #2c3653 100%);
+  filter: brightness(1.06);
 }
 
 /* Inputs & Selects */
@@ -134,10 +248,10 @@
 .lg-select:focus,
 .lg-select[data-open="true"] {
   outline: none;
-  border-color: rgba(129, 140, 248, 0.72);
+  border-color: var(--lg-accent);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 0 0 3px rgba(99, 102, 241, 0.22);
+    0 0 0 3px var(--lg-accent-soft);
 }
 
 /* Hide ugly native white browser spinner arrows on number inputs */
@@ -169,21 +283,21 @@ input[type="number"] {
 }
 
 .lg-btn-primary {
-  background: linear-gradient(180deg, #6b70f7 0%, #4f46e5 100%);
-  color: #ffffff;
+  background: linear-gradient(180deg, var(--lg-btn-primary-top) 0%, var(--lg-btn-primary-bottom) 100%);
+  color: var(--lg-btn-primary-text);
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 8px 20px -8px rgba(99, 102, 241, 0.7);
+    0 8px 20px -8px var(--lg-btn-primary-shadow);
 }
 
 .lg-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #777cf9 0%, #5850ec 100%);
+  filter: brightness(1.08);
   transform: translateY(-0.5px);
 }
 
 .lg-btn-secondary {
-  background: linear-gradient(180deg, #252d45 0%, #1a2033 100%);
+  background: linear-gradient(180deg, var(--lg-control-top) 0%, var(--lg-control-bottom) 100%);
   color: #e2e8f0;
   border: 1px solid var(--lg-border);
   box-shadow:
@@ -194,7 +308,7 @@ input[type="number"] {
 .lg-btn-secondary:hover:not(:disabled) {
   border-color: var(--lg-border-strong);
   color: #ffffff;
-  background: linear-gradient(180deg, #2b3550 0%, #1f273d 100%);
+  filter: brightness(1.1);
 }
 
 .lg-btn-emerald {
@@ -218,7 +332,7 @@ input[type="number"] {
   font-size: 0.75rem;
   font-weight: 500;
   color: #94a3b8;
-  background: linear-gradient(180deg, #171d2e 0%, #101523 100%);
+  background: linear-gradient(180deg, var(--lg-control-top) 0%, var(--lg-control-bottom) 100%);
   border: 1px solid var(--lg-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   transition: all 160ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -228,17 +342,20 @@ input[type="number"] {
 .lg-chip-btn:hover {
   color: #f8fafc;
   border-color: var(--lg-border-strong);
-  background: linear-gradient(180deg, #212940 0%, #161d2f 100%);
 }
 
 .lg-chip-btn-active {
   color: #ffffff;
   font-weight: 600;
-  background: linear-gradient(180deg, #434f75 0%, #2b3552 100%);
-  border: 1px solid rgba(165, 180, 252, 0.45);
+  background: linear-gradient(180deg, var(--lg-seg-active-top) 0%, var(--lg-seg-active-bottom) 100%);
+  border: 1px solid var(--lg-accent-border);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 4px 14px -4px rgba(99, 102, 241, 0.45);
+    0 4px 14px -4px var(--lg-btn-primary-shadow);
+}
+
+[data-theme="obsidian"] .lg-chip-btn-active {
+  color: #080c0e;
 }
 
 /* Circular sleek color swatch button wrapping native color input */
