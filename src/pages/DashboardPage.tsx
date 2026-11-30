@@ -19,6 +19,7 @@ import {
   ChevronRight,
   Home,
   PiggyBank,
+  Star,
   Target,
   TrendingUp,
   Wallet,
@@ -26,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { computeMonthlyCashflow, formatEur, formatPct, MONTH_LABELS } from '../lib/financeMath';
+import { LiquidSelect } from '../components/LiquidSelect';
 import type { Category } from '../types/finance';
 
 const PALETTE = [
@@ -44,10 +46,12 @@ const PALETTE = [
 export function DashboardPage() {
   const {
     settings,
+    assetGoals,
     categories,
     subcategories,
     expenses,
     incomes,
+    bankAccounts,
     assetTransactions,
     activePositions,
     pacPlans,
@@ -66,6 +70,7 @@ export function DashboardPage() {
     totalNetWorth,
     totalPortfolioPnl,
     totalRealizedPnl,
+    toggleAssetFavorite,
   } = useFinance();
 
   const now = new Date();
@@ -73,7 +78,7 @@ export function DashboardPage() {
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [pieMode, setPieMode] = useState<'goal' | 'asset'>('goal');
   const [catScope, setCatScope] = useState<'month' | 'year'>('month');
-  const [portfolioFilter, setPortfolioFilter] = useState<'all' | 'long_term' | 'house'>('all');
+  const [portfolioFilter, setPortfolioFilter] = useState<string>('all');
   const [drillCategory, setDrillCategory] = useState<Category | null>(null);
   const [drillSubId, setDrillSubId] = useState<string>('ALL');
 
@@ -214,14 +219,45 @@ export function DashboardPage() {
     return pts;
   }, [snapshots, totalNetWorth, totalInvestmentsValue]);
 
+  const goalMap = useMemo(
+    () => new Map(assetGoals.map((g) => [g.slug, g])),
+    [assetGoals],
+  );
+
   // Allocation Pie Data
   const allocationData = useMemo(() => {
     if (pieMode === 'goal') {
-      return [
-        { name: 'Fondo Casa (Conti + XEON)', value: Number(houseFundTotal.toFixed(2)), color: '#0ea5e9' },
-        { name: 'Portafoglio Long-Term', value: Number(longTermValue.toFixed(2)), color: '#10b981' },
-        { name: 'Liquidità Operativa', value: Number(operationalLiquidityTotal.toFixed(2)), color: '#6366f1' },
-      ].filter((x) => x.value > 0);
+      const grouped = new Map<string, { name: string; value: number; color: string }>();
+      for (const g of assetGoals) {
+        grouped.set(g.slug, { name: g.label, value: 0, color: g.color });
+      }
+      for (const pos of activePositions) {
+        const slug = pos.asset.goal_tag ?? pos.asset.bucket ?? 'long_term';
+        const g = goalMap.get(slug);
+        const cur = grouped.get(slug) ?? { name: g?.label ?? slug, value: 0, color: g?.color ?? '#10b981' };
+        cur.value += pos.marketValueEur;
+        grouped.set(slug, cur);
+      }
+      let unallocatedLiq = 0;
+      for (const b of bankAccounts) {
+        const slug = b.goal_tag ?? b.bucket ?? 'liquidity';
+        if (slug === 'liquidity') {
+          unallocatedLiq += Number(b.current_balance);
+        } else {
+          const g = goalMap.get(slug);
+          const cur = grouped.get(slug) ?? { name: g?.label ?? slug, value: 0, color: g?.color ?? '#0ea5e9' };
+          cur.value += Number(b.current_balance);
+          grouped.set(slug, cur);
+        }
+      }
+      const list = Array.from(grouped.values()).map((x) => ({
+        ...x,
+        value: Number(x.value.toFixed(2)),
+      }));
+      if (unallocatedLiq > 0) {
+        list.push({ name: 'Liquidità Operativa', value: Number(unallocatedLiq.toFixed(2)), color: '#6366f1' });
+      }
+      return list.filter((x) => x.value > 0);
     }
     const list = [
       { name: 'Liquidità Conti', value: Number(totalLiquidity.toFixed(2)), color: '#0ea5e9' },
@@ -232,11 +268,13 @@ export function DashboardPage() {
       })),
     ].filter((x) => x.value > 0);
     return list;
-  }, [pieMode, houseFundTotal, longTermValue, operationalLiquidityTotal, totalLiquidity, activePositions]);
+  }, [pieMode, assetGoals, goalMap, activePositions, bankAccounts, totalLiquidity]);
 
   const displayedPositions = useMemo(() => {
     if (portfolioFilter === 'all') return activePositions;
-    return activePositions.filter((p) => (p.asset.bucket ?? 'long_term') === portfolioFilter);
+    return activePositions.filter(
+      (p) => (p.asset.goal_tag ?? p.asset.bucket ?? 'long_term') === portfolioFilter,
+    );
   }, [activePositions, portfolioFilter]);
 
   // Focus operativo rules
@@ -258,23 +296,20 @@ export function DashboardPage() {
         </div>
         <div className="flex items-center gap-2">
           <label className="text-xs text-slate-400">Anno:</label>
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-sm text-white"
-          >
-            {[2025, 2026, 2027].map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+          <LiquidSelect
+            value={String(selectedYear)}
+            onChange={(val) => setSelectedYear(Number(val))}
+            alignMenu="right"
+            size="xs"
+            className="w-24"
+            options={[2025, 2026, 2027].map((y) => ({ value: String(y), label: String(y) }))}
+          />
         </div>
       </div>
 
       {/* Top 4 Primary KPIs — Separazione Fondo Casa vs Long-Term */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+        <div className="lg-card p-5">
           <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
             <span>Patrimonio Netto</span>
             <Target className="h-4 w-4 text-indigo-400" />
@@ -451,15 +486,15 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col">
+        <div className="lg-card p-5 flex flex-col">
           <div className="flex items-center justify-between gap-2 mb-2">
             <h2 className="text-sm font-semibold text-white">Asset Allocation</h2>
-            <div className="flex rounded-lg bg-slate-950 border border-slate-800 p-0.5 text-[11px]">
+            <div className="lg-segmented">
               <button
                 type="button"
                 onClick={() => setPieMode('goal')}
-                className={`px-2 py-0.5 rounded-md cursor-pointer ${
-                  pieMode === 'goal' ? 'bg-indigo-500 text-white' : 'text-slate-400'
+                className={`lg-segmented-btn !px-2.5 !py-1 !text-[11px] ${
+                  pieMode === 'goal' ? 'lg-segmented-btn-active' : ''
                 }`}
               >
                 Obiettivi
@@ -467,8 +502,8 @@ export function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setPieMode('asset')}
-                className={`px-2 py-0.5 rounded-md cursor-pointer ${
-                  pieMode === 'asset' ? 'bg-indigo-500 text-white' : 'text-slate-400'
+                className={`lg-segmented-btn !px-2.5 !py-1 !text-[11px] ${
+                  pieMode === 'asset' ? 'lg-segmented-btn-active' : ''
                 }`}
               >
                 Asset
@@ -525,17 +560,17 @@ export function DashboardPage() {
 
       {/* Middle Row: Expenses by Category (clickable drill-down) + Portfolio Table */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+        <div className="lg-card p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="text-sm font-semibold text-white">
               Spese per Categoria
             </h2>
-            <div className="flex rounded-lg bg-slate-950 border border-slate-800 p-0.5 text-[11px]">
+            <div className="lg-segmented">
               <button
                 type="button"
                 onClick={() => setCatScope('month')}
-                className={`px-2 py-0.5 rounded-md cursor-pointer ${
-                  catScope === 'month' ? 'bg-indigo-500 text-white' : 'text-slate-400'
+                className={`lg-segmented-btn !px-2.5 !py-1 !text-[11px] ${
+                  catScope === 'month' ? 'lg-segmented-btn-active' : ''
                 }`}
               >
                 Mese
@@ -543,8 +578,8 @@ export function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setCatScope('year')}
-                className={`px-2 py-0.5 rounded-md cursor-pointer ${
-                  catScope === 'year' ? 'bg-indigo-500 text-white' : 'text-slate-400'
+                className={`lg-segmented-btn !px-2.5 !py-1 !text-[11px] ${
+                  catScope === 'year' ? 'lg-segmented-btn-active' : ''
                 }`}
               >
                 Anno {selectedYear}
@@ -592,24 +627,29 @@ export function DashboardPage() {
         </div>
 
         {/* Portfolio Summary Table */}
-        <div className="lg:col-span-2 rounded-2xl bg-slate-900/80 border border-slate-800 p-5 overflow-hidden">
+        <div className="lg:col-span-2 lg-card p-5 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="text-sm font-semibold text-white">Portafoglio: Valore, P&amp;L e Peso</h2>
-            <div className="flex items-center gap-1 rounded-lg bg-slate-950 border border-slate-800 p-0.5 text-[11px]">
-              {[
-                { id: 'all', label: `Tutti (${activePositions.length})` },
-                { id: 'long_term', label: 'Long-Term' },
-                { id: 'house', label: 'Fondo Casa' },
-              ].map((f) => (
+            <div className="lg-segmented">
+              <button
+                type="button"
+                onClick={() => setPortfolioFilter('all')}
+                className={`lg-segmented-btn !px-2.5 !py-1 !text-[11px] ${
+                  portfolioFilter === 'all' ? 'lg-segmented-btn-active' : ''
+                }`}
+              >
+                Tutti ({activePositions.length})
+              </button>
+              {assetGoals.map((g) => (
                 <button
-                  key={f.id}
+                  key={g.slug}
                   type="button"
-                  onClick={() => setPortfolioFilter(f.id as typeof portfolioFilter)}
-                  className={`px-2 py-0.5 rounded-md cursor-pointer ${
-                    portfolioFilter === f.id ? 'bg-indigo-500 text-white' : 'text-slate-400'
+                  onClick={() => setPortfolioFilter(g.slug)}
+                  className={`lg-segmented-btn !px-2.5 !py-1 !text-[11px] ${
+                    portfolioFilter === g.slug ? 'lg-segmented-btn-active' : ''
                   }`}
                 >
-                  {f.label}
+                  {g.label}
                 </button>
               ))}
             </div>
@@ -628,19 +668,37 @@ export function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {displayedPositions.map((pos) => (
-                  <tr key={pos.asset.id} className="hover:bg-slate-800/30">
+                {displayedPositions.map((pos) => {
+                  const gSlug = pos.asset.goal_tag ?? pos.asset.bucket ?? 'long_term';
+                  const gInfo = goalMap.get(gSlug);
+                  return (
+                  <tr key={pos.asset.id} className="hover:bg-white/[0.03]">
                     <td className="py-2.5 pr-3 font-medium text-slate-100">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleAssetFavorite(pos.asset.id, !pos.asset.is_favorite)}
+                          title={pos.asset.is_favorite ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti'}
+                          className="shrink-0 cursor-pointer transition hover:scale-110"
+                        >
+                          <Star
+                            className={`h-3.5 w-3.5 ${
+                              pos.asset.is_favorite
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-slate-600 hover:text-amber-300'
+                            }`}
+                          />
+                        </button>
                         <span>{pos.asset.name}</span>
                         <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                            (pos.asset.bucket ?? 'long_term') === 'house'
-                              ? 'bg-sky-500/15 text-sky-300'
-                              : 'bg-emerald-500/15 text-emerald-300'
-                          }`}
+                          className="rounded-md px-1.5 py-0.5 text-[10px] font-medium border"
+                          style={{
+                            color: gInfo?.color ?? '#34d399',
+                            borderColor: `${gInfo?.color ?? '#10b981'}44`,
+                            backgroundColor: `${gInfo?.color ?? '#10b981'}18`,
+                          }}
                         >
-                          {(pos.asset.bucket ?? 'long_term') === 'house' ? 'Casa' : 'Long'}
+                          {gInfo?.label ?? gSlug}
                         </span>
                       </div>
                     </td>
@@ -674,7 +732,8 @@ export function DashboardPage() {
                       {formatEur(pos.livePriceEur)}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -1,7 +1,13 @@
 @import "tailwindcss";
+@import "./styles/liquid-glass.css";
 
 @layer base {
   body {
+    background-color: var(--lg-bg-canvas);
+    background-image:
+      radial-gradient(900px 500px at 15% -10%, rgba(99, 102, 241, 0.12), transparent 60%),
+      radial-gradient(700px 450px at 90% 0%, rgba(14, 165, 233, 0.08), transparent 55%);
+    background-attachment: fixed;
     font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-tap-highlight-color: transparent;
   }

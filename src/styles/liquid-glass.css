@@ -1,0 +1,200 @@
+/* ==========================================================================
+   NW Danilo — Apple Liquid Glass (Opaque) Design System
+   Centralized design tokens & reusable UI rules for consistent styling.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+  --lg-bg-canvas: #060913;
+  --lg-surface-top: #1a2033;
+  --lg-surface-bottom: #111625;
+  --lg-surface-nested: #0b0f1b;
+  --lg-control-top: #1c2338;
+  --lg-control-bottom: #131829;
+  --lg-border: rgba(255, 255, 255, 0.11);
+  --lg-border-strong: rgba(255, 255, 255, 0.18);
+  --lg-highlight: rgba(255, 255, 255, 0.09);
+  --lg-accent: #6366f1;
+  --lg-accent-strong: #4f46e5;
+  --lg-radius-card: 1.25rem;
+  --lg-radius-control: 0.875rem;
+}
+
+/* Primary opaque Apple Liquid Glass card */
+.lg-card {
+  background: linear-gradient(180deg, var(--lg-surface-top) 0%, var(--lg-surface-bottom) 100%);
+  border: 1px solid var(--lg-border);
+  border-radius: var(--lg-radius-card);
+  box-shadow:
+    inset 0 1px 0 var(--lg-highlight),
+    0 18px 40px -20px rgba(0, 0, 0, 0.75);
+}
+
+/* Nested recessed card / row */
+.lg-card-nested {
+  background: var(--lg-surface-nested);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 1rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Modal / Popover opaque Liquid Glass surface */
+.lg-popover {
+  background: linear-gradient(180deg, #1d243a 0%, #121727 100%);
+  border: 1px solid var(--lg-border-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 24px 50px -12px rgba(0, 0, 0, 0.85);
+}
+
+/* Apple-style opaque Liquid Glass segmented control */
+.lg-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #161c2d 0%, #0f1422 100%);
+  border: 1px solid var(--lg-border);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    0 8px 20px -12px rgba(0, 0, 0, 0.65);
+}
+
+.lg-segmented-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.425rem 0.9rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #94a3b8;
+  transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+@media (min-width: 640px) {
+  .lg-segmented-btn {
+    font-size: 0.8125rem;
+  }
+}
+
+.lg-segmented-btn:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.lg-segmented-btn-active {
+  background: linear-gradient(180deg, #394463 0%, #262f48 100%);
+  color: #ffffff;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.lg-segmented-btn-active:hover {
+  background: linear-gradient(180deg, #404c6e 0%, #2c3653 100%);
+}
+
+/* Inputs & Selects */
+.lg-input,
+.lg-select {
+  background: linear-gradient(180deg, var(--lg-control-top) 0%, var(--lg-control-bottom) 100%);
+  border: 1px solid var(--lg-border);
+  border-radius: var(--lg-radius-control);
+  color: #f8fafc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 6px rgba(0, 0, 0, 0.28);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.lg-input:hover,
+.lg-select:hover {
+  border-color: var(--lg-border-strong);
+}
+
+.lg-input:focus,
+.lg-select:focus,
+.lg-select[data-open="true"] {
+  outline: none;
+  border-color: rgba(129, 140, 248, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 0 3px rgba(99, 102, 241, 0.22);
+}
+
+/* Hide ugly native white browser spinner arrows on number inputs */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Buttons */
+.lg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: var(--lg-radius-control);
+  font-weight: 600;
+  transition: all 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+
+.lg-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.lg-btn-primary {
+  background: linear-gradient(180deg, #6b70f7 0%, #4f46e5 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 8px 20px -8px rgba(99, 102, 241, 0.7);
+}
+
+.lg-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #777cf9 0%, #5850ec 100%);
+  transform: translateY(-0.5px);
+}
+
+.lg-btn-secondary {
+  background: linear-gradient(180deg, #252d45 0%, #1a2033 100%);
+  color: #e2e8f0;
+  border: 1px solid var(--lg-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.lg-btn-secondary:hover:not(:disabled) {
+  border-color: var(--lg-border-strong);
+  color: #ffffff;
+  background: linear-gradient(180deg, #2b3550 0%, #1f273d 100%);
+}
+
+.lg-btn-emerald {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.24) 0%, rgba(5, 150, 105, 0.18) 100%);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.lg-btn-emerald:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.34) 0%, rgba(5, 150, 105, 0.26) 100%);
+}

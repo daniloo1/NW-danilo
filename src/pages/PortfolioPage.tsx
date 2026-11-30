@@ -2,21 +2,27 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDownCircle,
   ArrowUpCircle,
+  Check,
   CheckCircle2,
   Landmark,
+  Pencil,
   Plus,
   Search,
+  Star,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { lookupYahooTicker, supabase } from '../lib/supabase';
 import { calculateSellPreview, formatEur, formatPct, formatQty } from '../lib/financeMath';
 import { PacSimulator } from '../components/PacSimulator';
+import { LiquidSelect } from '../components/LiquidSelect';
 import type { AssetBucket, BankBucket, ComputedPosition } from '../types/finance';
 
 export function PortfolioPage() {
   const {
     userId,
+    assetGoals,
     assets,
     activePositions,
     closedPositions,
@@ -29,6 +35,7 @@ export function PortfolioPage() {
     totalRealizedPnl,
     totalLiquidity,
     reloadAll,
+    toggleAssetFavorite,
   } = useFinance();
 
   const [tab, setTab] = useState<'active' | 'closed' | 'log' | 'liquidity' | 'simulator'>('active');
@@ -72,13 +79,37 @@ export function PortfolioPage() {
   const [newBankBal, setNewBankBal] = useState('');
   const [newBankNote, setNewBankNote] = useState('');
 
-  // PAC Plan Add
+  // PAC Plan Add & Inline Edit
   const [pacAssetId, setPacAssetId] = useState('');
   const [pacAmount, setPacAmount] = useState('');
   const [pacDay, setPacDay] = useState('23');
   const [pacBroker, setPacBroker] = useState('');
+  const [editingPac, setEditingPac] = useState<{
+    id: string;
+    assetId: string;
+    amount: string;
+    day: string;
+    broker: string;
+  } | null>(null);
 
   const assetMap = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
+  const goalOptions = useMemo(
+    () =>
+      assetGoals.length > 0
+        ? assetGoals.map((g) => ({ value: g.slug, label: g.label, color: g.color }))
+        : [
+            { value: 'long_term', label: 'Long-Term', color: '#10b981' },
+            { value: 'house', label: 'Fondo Casa', color: '#0ea5e9' },
+          ],
+    [assetGoals],
+  );
+  const bankGoalOptions = useMemo(
+    () => [
+      { value: 'liquidity', label: 'Liquidità Operativa', color: '#6366f1' },
+      ...goalOptions,
+    ],
+    [goalOptions],
+  );
 
   const handleLookup = async () => {
     if (!newTicker.trim()) return;
@@ -108,7 +139,8 @@ export function PortfolioPage() {
         ticker_yahoo: newTicker.trim().toUpperCase(),
         asset_type: newType,
         quote_currency: newCurrency,
-        bucket: newBucket,
+        bucket: newBucket === 'house' ? 'house' : 'long_term',
+        goal_tag: newBucket,
         status: 'active',
       })
       .select()
@@ -242,12 +274,42 @@ export function PortfolioPage() {
   };
 
   const handleToggleAssetBucket = async (assetId: string, nextBucket: AssetBucket) => {
-    await supabase.from('assets').update({ bucket: nextBucket }).eq('id', assetId);
+    await supabase
+      .from('assets')
+      .update({
+        goal_tag: nextBucket,
+        bucket: nextBucket === 'house' ? 'house' : 'long_term',
+      })
+      .eq('id', assetId);
     await reloadAll();
   };
 
   const handleToggleBankBucket = async (bankId: string, nextBucket: BankBucket) => {
-    await supabase.from('bank_accounts').update({ bucket: nextBucket }).eq('id', bankId);
+    await supabase
+      .from('bank_accounts')
+      .update({
+        goal_tag: nextBucket,
+        bucket: nextBucket === 'house' ? 'house' : 'liquidity',
+      })
+      .eq('id', bankId);
+    await reloadAll();
+  };
+
+  const handleUpdatePac = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPac) return;
+    const amt = parseFloat(editingPac.amount.replace(',', '.'));
+    if (!(amt > 0)) return;
+    await supabase
+      .from('pac_plans')
+      .update({
+        asset_id: editingPac.assetId,
+        monthly_amount_eur: amt,
+        execution_day: Math.min(31, Math.max(1, Number(editingPac.day) || 23)),
+        broker_note: editingPac.broker.trim() || null,
+      })
+      .eq('id', editingPac.id);
+    setEditingPac(null);
     await reloadAll();
   };
 
@@ -368,8 +430,8 @@ export function PortfolioPage() {
         </div>
       </div>
 
-      {/* Sub-navigation tabs */}
-      <div className="flex flex-wrap gap-1 rounded-xl bg-slate-900 border border-slate-800 p-1 w-full sm:w-fit">
+      {/* Sub-navigation tabs — Apple Liquid Glass Opaque */}
+      <div className="lg-segmented w-full sm:w-fit">
         {[
           { id: 'active', label: `Attive (${activePositions.length})` },
           { id: 'closed', label: `Chiuse (${closedPositions.length})` },
@@ -381,9 +443,7 @@ export function PortfolioPage() {
             key={t.id}
             type="button"
             onClick={() => setTab(t.id as typeof tab)}
-            className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer ${
-              tab === t.id ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`lg-segmented-btn ${tab === t.id ? 'lg-segmented-btn-active' : ''}`}
           >
             {t.label}
           </button>
@@ -395,35 +455,43 @@ export function PortfolioPage() {
           {/* Mobile Card View */}
           <div className="grid grid-cols-1 gap-3 md:hidden">
             {activePositions.map((pos) => {
-              const bucket = pos.asset.bucket ?? 'long_term';
+              const goalSlug = pos.asset.goal_tag ?? pos.asset.bucket ?? 'long_term';
               return (
                 <div
                   key={pos.asset.id}
-                  className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 space-y-3"
+                  className="lg-card p-4 space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-semibold text-white text-sm">{pos.asset.name}</div>
-                      <div className="text-[11px] text-slate-400 font-mono">
-                        {pos.asset.ticker_yahoo} • {formatQty(pos.quantity)} quote
+                    <div className="flex items-start gap-2 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleAssetFavorite(pos.asset.id, !pos.asset.is_favorite)}
+                        className="mt-0.5 shrink-0 cursor-pointer"
+                        title={pos.asset.is_favorite ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti'}
+                      >
+                        <Star
+                          className={`h-4 w-4 ${
+                            pos.asset.is_favorite
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-slate-600'
+                          }`}
+                        />
+                      </button>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-white text-sm truncate">{pos.asset.name}</div>
+                        <div className="text-[11px] text-slate-400 font-mono">
+                          {pos.asset.ticker_yahoo} • {formatQty(pos.quantity)} quote
+                        </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleToggleAssetBucket(
-                          pos.asset.id,
-                          bucket === 'house' ? 'long_term' : 'house',
-                        )
-                      }
-                      className={`rounded-lg px-2 py-1 text-[10px] font-semibold border cursor-pointer shrink-0 ${
-                        bucket === 'house'
-                          ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                          : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                      }`}
-                    >
-                      {bucket === 'house' ? '🏠 Fondo Casa' : '📈 Long-Term'}
-                    </button>
+                    <LiquidSelect
+                      value={goalSlug}
+                      onChange={(val) => handleToggleAssetBucket(pos.asset.id, val)}
+                      options={goalOptions}
+                      size="xs"
+                      alignMenu="right"
+                      className="w-32 shrink-0"
+                    />
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-xs">
                     <div>
@@ -474,12 +542,12 @@ export function PortfolioPage() {
           </div>
 
           {/* Desktop Table View */}
-          <div className="hidden md:block rounded-2xl bg-slate-900/80 border border-slate-800 p-5 overflow-hidden">
+          <div className="hidden md:block lg-card p-5 overflow-visible">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs sm:text-sm">
                 <thead>
                   <tr className="border-b border-slate-800 text-xs text-slate-400">
-                    <th className="pb-3 pr-3 min-w-[180px]">Strumento</th>
+                    <th className="pb-3 pr-3 min-w-[190px]">Strumento</th>
                     <th className="pb-3 px-2.5 whitespace-nowrap">Obiettivo</th>
                     <th className="pb-3 px-2.5 whitespace-nowrap">Ticker</th>
                     <th className="pb-3 px-2.5 text-right whitespace-nowrap">Quote</th>
@@ -493,31 +561,45 @@ export function PortfolioPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
                   {activePositions.map((pos) => {
-                    const bucket = pos.asset.bucket ?? 'long_term';
+                    const goalSlug = pos.asset.goal_tag ?? pos.asset.bucket ?? 'long_term';
                     return (
-                      <tr key={pos.asset.id} className="hover:bg-slate-800/30">
+                      <tr key={pos.asset.id} className="hover:bg-white/[0.03]">
                         <td className="py-3 pr-3">
-                          <div className="font-semibold text-white">{pos.asset.name}</div>
-                          <div className="text-[11px] text-slate-400">{pos.asset.asset_type}</div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                toggleAssetFavorite(pos.asset.id, !pos.asset.is_favorite)
+                              }
+                              title={
+                                pos.asset.is_favorite
+                                  ? 'Rimuovi dai preferiti'
+                                  : 'Aggiungi ai preferiti'
+                              }
+                              className="shrink-0 cursor-pointer transition hover:scale-110"
+                            >
+                              <Star
+                                className={`h-4 w-4 ${
+                                  pos.asset.is_favorite
+                                    ? 'fill-amber-400 text-amber-400'
+                                    : 'text-slate-600 hover:text-amber-300'
+                                }`}
+                              />
+                            </button>
+                            <div>
+                              <div className="font-semibold text-white">{pos.asset.name}</div>
+                              <div className="text-[11px] text-slate-400">{pos.asset.asset_type}</div>
+                            </div>
+                          </div>
                         </td>
                         <td className="py-3 px-2.5 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleToggleAssetBucket(
-                                pos.asset.id,
-                                bucket === 'house' ? 'long_term' : 'house',
-                              )
-                            }
-                            title="Clicca per cambiare obiettivo"
-                            className={`rounded-lg px-2 py-1 text-[11px] font-medium border cursor-pointer transition ${
-                              bucket === 'house'
-                                ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                                : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                            }`}
-                          >
-                            {bucket === 'house' ? 'Fondo Casa' : 'Long-Term'}
-                          </button>
+                          <LiquidSelect
+                            value={goalSlug}
+                            onChange={(val) => handleToggleAssetBucket(pos.asset.id, val)}
+                            options={goalOptions}
+                            size="xs"
+                            className="w-36"
+                          />
                         </td>
                         <td className="py-3 px-2.5 font-mono text-xs text-indigo-300 whitespace-nowrap">
                           {pos.asset.ticker_yahoo}
@@ -699,7 +781,7 @@ export function PortfolioPage() {
       {tab === 'liquidity' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Manual Liquidity Accounts */}
-          <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+          <div className="lg-card p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white flex items-center gap-2">
                 <Landmark className="h-4 w-4 text-sky-400" />
@@ -715,34 +797,27 @@ export function PortfolioPage() {
                   balance: String(bank.current_balance),
                   note: bank.note ?? '',
                 };
+                const bankGoal = bank.goal_tag ?? bank.bucket ?? 'liquidity';
                 return (
                   <div
                     key={bank.id}
-                    className="rounded-xl bg-slate-950 border border-slate-800 p-3.5 space-y-2"
+                    className="lg-card-nested p-3.5 space-y-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-white text-sm">{bank.name}</span>
                       <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleToggleBankBucket(
-                              bank.id,
-                              (bank.bucket ?? 'liquidity') === 'house' ? 'liquidity' : 'house',
-                            )
-                          }
-                          className={`rounded-lg px-2.5 py-1 text-[11px] font-medium border cursor-pointer ${
-                            (bank.bucket ?? 'liquidity') === 'house'
-                              ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                              : 'bg-slate-900 border-slate-700 text-slate-300'
-                          }`}
-                        >
-                          {(bank.bucket ?? 'liquidity') === 'house' ? '🏠 Fondo Casa' : '💧 Operativo'}
-                        </button>
+                        <LiquidSelect
+                          value={bankGoal}
+                          onChange={(val) => handleToggleBankBucket(bank.id, val)}
+                          options={bankGoalOptions}
+                          size="xs"
+                          alignMenu="right"
+                          className="w-40"
+                        />
                         <button
                           type="button"
                           onClick={() => handleSaveBank(bank.id)}
-                          className="rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/30 px-3 py-1 text-xs font-medium text-sky-300 cursor-pointer"
+                          className="lg-btn lg-btn-secondary px-3 py-1.5 text-xs text-sky-300"
                         >
                           Salva saldo
                         </button>
@@ -759,7 +834,7 @@ export function PortfolioPage() {
                             [bank.id]: { ...edit, balance: e.target.value },
                           }))
                         }
-                        className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-sm text-white font-mono"
+                        className="lg-input px-3 py-1.5 text-sm font-mono"
                       />
                       <input
                         type="text"
@@ -771,7 +846,7 @@ export function PortfolioPage() {
                             [bank.id]: { ...edit, note: e.target.value },
                           }))
                         }
-                        className="rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
+                        className="lg-input px-3 py-1.5 text-xs text-slate-300"
                       />
                     </div>
                   </div>
@@ -785,7 +860,7 @@ export function PortfolioPage() {
                 placeholder="Nuovo conto"
                 value={newBankName}
                 onChange={(e) => setNewBankName(e.target.value)}
-                className="flex-1 min-w-[120px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-white"
+                className="lg-input flex-1 min-w-[120px] px-3 py-1.5 text-sm"
               />
               <input
                 type="number"
@@ -793,18 +868,18 @@ export function PortfolioPage() {
                 placeholder="Saldo €"
                 value={newBankBal}
                 onChange={(e) => setNewBankBal(e.target.value)}
-                className="w-28 rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-white font-mono"
+                className="lg-input w-28 px-3 py-1.5 text-sm font-mono"
               />
               <input
                 type="text"
                 placeholder="Nota"
                 value={newBankNote}
                 onChange={(e) => setNewBankNote(e.target.value)}
-                className="flex-1 min-w-[120px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-white"
+                className="lg-input flex-1 min-w-[120px] px-3 py-1.5 text-sm"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="lg-btn lg-btn-primary px-3 py-1.5 text-xs"
               >
                 + Conto
               </button>
@@ -812,7 +887,7 @@ export function PortfolioPage() {
           </div>
 
           {/* PAC Monthly Plan */}
-          <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+          <div className="lg-card p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">Piano PAC Mensile Programmato</h2>
               <span className="text-sm font-bold text-indigo-300 font-mono">
@@ -826,13 +901,87 @@ export function PortfolioPage() {
               {pacPlans.map((plan) => {
                 const pos = activePositions.find((p) => p.asset.id === plan.asset_id);
                 const estQuotes = pos && pos.livePriceEur > 0 ? plan.monthly_amount_eur / pos.livePriceEur : 0;
+                const isEditing = editingPac?.id === plan.id;
+
+                if (isEditing && editingPac) {
+                  return (
+                    <form
+                      key={plan.id}
+                      onSubmit={handleUpdatePac}
+                      className="lg-card-nested p-3 space-y-2.5 border border-indigo-500/40"
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <LiquidSelect
+                          value={editingPac.assetId}
+                          onChange={(val) =>
+                            setEditingPac((prev) => (prev ? { ...prev, assetId: val } : prev))
+                          }
+                          options={assets.map((a) => ({ value: a.id, label: a.name }))}
+                          size="xs"
+                        />
+                        <div className="flex gap-2">
+                          <input
+                            type="number"
+                            step="1"
+                            min="1"
+                            required
+                            placeholder="€/mese"
+                            value={editingPac.amount}
+                            onChange={(e) =>
+                              setEditingPac((prev) => (prev ? { ...prev, amount: e.target.value } : prev))
+                            }
+                            className="lg-input flex-1 px-2.5 py-1.5 text-xs font-mono"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            max="31"
+                            required
+                            placeholder="Giorno"
+                            value={editingPac.day}
+                            onChange={(e) =>
+                              setEditingPac((prev) => (prev ? { ...prev, day: e.target.value } : prev))
+                            }
+                            className="lg-input w-16 px-2 py-1.5 text-xs font-mono"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="Nota / Broker"
+                          value={editingPac.broker}
+                          onChange={(e) =>
+                            setEditingPac((prev) => (prev ? { ...prev, broker: e.target.value } : prev))
+                          }
+                          className="lg-input flex-1 min-w-[140px] px-2.5 py-1.5 text-xs"
+                        />
+                        <button
+                          type="submit"
+                          className="lg-btn lg-btn-primary px-3 py-1.5 text-xs"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Salva
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingPac(null)}
+                          className="lg-btn lg-btn-secondary px-2.5 py-1.5 text-xs"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </form>
+                  );
+                }
+
                 return (
                   <div
                     key={plan.id}
-                    className="flex items-center justify-between rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-xs"
+                    className="lg-card-nested flex items-center justify-between px-3.5 py-2.5 text-xs gap-2"
                   >
-                    <div>
-                      <div className="font-semibold text-white">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-white truncate">
                         {assetMap.get(plan.asset_id)?.name ?? 'Asset'}
                       </div>
                       <div className="text-slate-400">
@@ -840,17 +989,34 @@ export function PortfolioPage() {
                         {estQuotes.toFixed(3)} quote
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 shrink-0">
                       <span className="font-mono font-bold text-indigo-300">
                         {formatEur(plan.monthly_amount_eur)}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingPac({
+                            id: plan.id,
+                            assetId: plan.asset_id,
+                            amount: String(plan.monthly_amount_eur),
+                            day: String(plan.execution_day),
+                            broker: plan.broker_note ?? '',
+                          })
+                        }
+                        title="Modifica PAC"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-white/5 cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={async () => {
                           await supabase.from('pac_plans').delete().eq('id', plan.id);
                           await reloadAll();
                         }}
-                        className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                        title="Elimina PAC"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-white/5 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -861,25 +1027,21 @@ export function PortfolioPage() {
             </div>
 
             <form onSubmit={handleAddPac} className="pt-2 border-t border-slate-800 flex flex-wrap gap-2">
-              <select
+              <LiquidSelect
                 value={pacAssetId}
-                onChange={(e) => setPacAssetId(e.target.value)}
-                className="flex-1 min-w-[140px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-white"
-              >
-                <option value="">Scegli asset...</option>
-                {assets.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setPacAssetId}
+                placeholder="Scegli asset..."
+                size="xs"
+                className="flex-1 min-w-[160px]"
+                options={assets.map((a) => ({ value: a.id, label: a.name }))}
+              />
               <input
                 type="number"
                 step="1"
                 placeholder="€/mese"
                 value={pacAmount}
                 onChange={(e) => setPacAmount(e.target.value)}
-                className="w-24 rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-white font-mono"
+                className="lg-input w-24 px-3 py-1.5 text-xs font-mono"
               />
               <input
                 type="number"
@@ -888,18 +1050,18 @@ export function PortfolioPage() {
                 placeholder="Giorno"
                 value={pacDay}
                 onChange={(e) => setPacDay(e.target.value)}
-                className="w-16 rounded-xl bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs text-white font-mono"
+                className="lg-input w-16 px-2 py-1.5 text-xs font-mono"
               />
               <input
                 type="text"
                 placeholder="Nota"
                 value={pacBroker}
                 onChange={(e) => setPacBroker(e.target.value)}
-                className="w-28 rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-white"
+                className="lg-input w-28 px-3 py-1.5 text-xs"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="lg-btn lg-btn-primary px-3.5 py-1.5 text-xs"
               >
                 Salva PAC
               </button>
@@ -974,43 +1136,34 @@ export function PortfolioPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs text-slate-400 mb-1">Tipologia</label>
-                  <select
+                  <LiquidSelect
                     value={newType}
-                    onChange={(e) => setNewType(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                  >
-                    {['ETF', 'ETC', 'Azione', 'Crypto', 'Oro', 'Obbligazione'].map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setNewType}
+                    size="md"
+                    options={['ETF', 'ETC', 'Azione', 'Crypto', 'Oro', 'Obbligazione'].map((t) => ({
+                      value: t,
+                      label: t,
+                    }))}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs text-slate-400 mb-1">Valuta nativa</label>
-                  <select
+                  <LiquidSelect
                     value={newCurrency}
-                    onChange={(e) => setNewCurrency(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                  >
-                    {['EUR', 'USD', 'GBP'].map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setNewCurrency}
+                    size="md"
+                    options={['EUR', 'USD', 'GBP'].map((c) => ({ value: c, label: c }))}
+                  />
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Destinazione</label>
-                <select
+                <label className="block text-xs text-slate-400 mb-1">Destinazione / Tag Obiettivo</label>
+                <LiquidSelect
                   value={newBucket}
-                  onChange={(e) => setNewBucket(e.target.value as AssetBucket)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                >
-                  <option value="long_term">Portafoglio Long-Term</option>
-                  <option value="house">Fondo Casa (Breve Termine)</option>
-                </select>
+                  onChange={setNewBucket}
+                  options={goalOptions}
+                  size="md"
+                />
               </div>
             </div>
 

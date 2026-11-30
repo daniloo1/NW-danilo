@@ -6,6 +6,7 @@ import {
 import { computePortfolioPositions } from '../lib/financeMath';
 import type {
   Asset,
+  AssetGoal,
   AssetPrice,
   AssetTransaction,
   BankAccount,
@@ -26,6 +27,7 @@ interface FinanceContextValue {
   refreshingPrices: boolean;
   userId: string | null;
   settings: UserSettings | null;
+  assetGoals: AssetGoal[];
   categories: Category[];
   subcategories: Subcategory[];
   paymentMethods: PaymentMethod[];
@@ -64,6 +66,7 @@ interface FinanceContextValue {
   lastPriceUpdate: string | null;
   reloadAll: () => Promise<void>;
   handleRefreshPrices: () => Promise<{ updated: number; failed: string[] }>;
+  toggleAssetFavorite: (assetId: string, nextFavorite: boolean) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -75,6 +78,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [refreshingPrices, setRefreshingPrices] = useState(false);
 
   const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [assetGoals, setAssetGoals] = useState<AssetGoal[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
@@ -98,6 +102,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
       const [
         settingsRes,
+        goalsRes,
         catsRes,
         subsRes,
         pmsRes,
@@ -112,6 +117,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         snapsRes,
       ] = await Promise.all([
         supabase.from('user_settings').select('*').eq('user_id', uid).maybeSingle(),
+        supabase.from('asset_goals').select('*').order('sort_order', { ascending: true }),
         supabase.from('categories').select('*').order('sort_order', { ascending: true }),
         supabase.from('subcategories').select('*').order('sort_order', { ascending: true }),
         supabase.from('payment_methods').select('*').order('name', { ascending: true }),
@@ -127,6 +133,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       ]);
 
       setSettings(settingsRes.data as UserSettings | null);
+      setAssetGoals((goalsRes.data as AssetGoal[]) ?? []);
       setCategories((catsRes.data as Category[]) ?? []);
       setSubcategories((subsRes.data as Subcategory[]) ?? []);
       setPaymentMethods((pmsRes.data as PaymentMethod[]) ?? []);
@@ -196,6 +203,13 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     }
   }, [reloadAll]);
 
+  const toggleAssetFavorite = useCallback(async (assetId: string, nextFavorite: boolean) => {
+    setAssets((prev) =>
+      prev.map((a) => (a.id === assetId ? { ...a, is_favorite: nextFavorite } : a)),
+    );
+    await supabase.from('assets').update({ is_favorite: nextFavorite }).eq('id', assetId);
+  }, []);
+
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
     loadedUserIdRef.current = null;
@@ -216,7 +230,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const activePositions = useMemo(
-    () => positions.filter((p) => !p.isClosed),
+    () =>
+      positions
+        .filter((p) => !p.isClosed)
+        .sort((a, b) => {
+          const favDiff = Number(Boolean(b.asset.is_favorite)) - Number(Boolean(a.asset.is_favorite));
+          if (favDiff !== 0) return favDiff;
+          return a.asset.name.localeCompare(b.asset.name, 'it');
+        }),
     [positions],
   );
 
@@ -226,12 +247,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const housePositions = useMemo(
-    () => activePositions.filter((p) => (p.asset.bucket ?? 'long_term') === 'house'),
+    () => activePositions.filter((p) => (p.asset.goal_tag ?? p.asset.bucket ?? 'long_term') === 'house'),
     [activePositions],
   );
 
   const longTermPositions = useMemo(
-    () => activePositions.filter((p) => (p.asset.bucket ?? 'long_term') === 'long_term'),
+    () => activePositions.filter((p) => (p.asset.goal_tag ?? p.asset.bucket ?? 'long_term') === 'long_term'),
     [activePositions],
   );
 
@@ -243,7 +264,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const houseBankTotal = useMemo(
     () =>
       bankAccounts
-        .filter((b) => b.bucket === 'house')
+        .filter((b) => (b.goal_tag ?? b.bucket) === 'house')
         .reduce((acc, b) => acc + Number(b.current_balance), 0),
     [bankAccounts],
   );
@@ -271,7 +292,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const longTermPnlPct = longTermCost > 0 ? longTermPnl / longTermCost : 0;
 
   const houseAssetIds = useMemo(
-    () => new Set(assets.filter((a) => (a.bucket ?? 'long_term') === 'house').map((a) => a.id)),
+    () => new Set(assets.filter((a) => (a.goal_tag ?? a.bucket ?? 'long_term') === 'house').map((a) => a.id)),
     [assets],
   );
 
@@ -324,6 +345,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         refreshingPrices,
         userId,
         settings,
+        assetGoals,
         categories,
         subcategories,
         paymentMethods,
@@ -362,6 +384,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         lastPriceUpdate,
         reloadAll,
         handleRefreshPrices,
+        toggleAssetFavorite,
         signOut,
       }}
     >

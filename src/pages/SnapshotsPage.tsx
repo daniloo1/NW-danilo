@@ -1,8 +1,21 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { Camera, Trash2 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { supabase } from '../lib/supabase';
 import { formatEur } from '../lib/financeMath';
+import { LiquidSelect } from '../components/LiquidSelect';
 
 export function SnapshotsPage() {
   const {
@@ -17,7 +30,70 @@ export function SnapshotsPage() {
   } = useFinance();
 
   const [targetMonth, setTargetMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [filterYear, setFilterYear] = useState<string>('ALL');
+  const [barMode, setBarMode] = useState<'monthly' | 'annual'>('monthly');
   const [saving, setSaving] = useState(false);
+
+  const yearsAvailable = useMemo(() => {
+    const yrs = new Set(snapshots.map((s) => s.snapshot_month.slice(0, 4)));
+    return Array.from(yrs).sort();
+  }, [snapshots]);
+
+  const filteredSnapshots = useMemo(() => {
+    if (filterYear === 'ALL') return snapshots;
+    return snapshots.filter((s) => s.snapshot_month.startsWith(`${filterYear}-`));
+  }, [snapshots, filterYear]);
+
+  const trendData = useMemo(
+    () =>
+      filteredSnapshots.map((s) => ({
+        label: s.snapshot_month.slice(0, 7),
+        nw: Number(s.total_nw_eur),
+        liquidity: Number(s.total_liquidity_eur),
+        investments: Number(s.total_investments_eur),
+      })),
+    [filteredSnapshots],
+  );
+
+  const monthlyDeltaData = useMemo(
+    () =>
+      filteredSnapshots.map((snap) => {
+        const globalIdx = snapshots.findIndex((x) => x.id === snap.id);
+        const prev = globalIdx > 0 ? snapshots[globalIdx - 1].total_nw_eur : null;
+        const delta = prev !== null ? Number((snap.total_nw_eur - prev).toFixed(2)) : 0;
+        return {
+          label: snap.snapshot_month.slice(0, 7),
+          delta,
+        };
+      }),
+    [filteredSnapshots, snapshots],
+  );
+
+  const annualSummaryData = useMemo(() => {
+    const byYear = new Map<string, { year: string; startNw: number; endNw: number; liquidity: number; investments: number }>();
+    for (const s of snapshots) {
+      const y = s.snapshot_month.slice(0, 4);
+      const cur = byYear.get(y);
+      if (!cur) {
+        byYear.set(y, {
+          year: y,
+          startNw: Number(s.total_nw_eur),
+          endNw: Number(s.total_nw_eur),
+          liquidity: Number(s.total_liquidity_eur),
+          investments: Number(s.total_investments_eur),
+        });
+      } else {
+        cur.endNw = Number(s.total_nw_eur);
+        cur.liquidity = Number(s.total_liquidity_eur);
+        cur.investments = Number(s.total_investments_eur);
+      }
+    }
+    return Array.from(byYear.values()).map((r) => ({
+      label: r.year,
+      nw: r.endNw,
+      delta: Number((r.endNw - r.startNw).toFixed(2)),
+    }));
+  }, [snapshots]);
 
   const handleSaveSnapshot = async () => {
     if (!userId) return;
@@ -61,21 +137,31 @@ export function SnapshotsPage() {
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Storico Net Worth Mensile</h1>
           <p className="text-sm text-slate-400">
-            Congela i valori di fine mese con un clic invece di copiarli a mano come su Excel
+            Monitora l&apos;andamento mensile e annuale del tuo patrimonio netto
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <LiquidSelect
+            value={filterYear}
+            onChange={setFilterYear}
+            size="sm"
+            className="w-32"
+            options={[
+              { value: 'ALL', label: 'Tutti gli anni' },
+              ...yearsAvailable.map((y) => ({ value: y, label: y })),
+            ]}
+          />
           <input
             type="month"
             value={targetMonth}
             onChange={(e) => setTargetMonth(e.target.value)}
-            className="rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white"
+            className="lg-input px-3 py-2 text-sm"
           />
           <button
             type="button"
             onClick={handleSaveSnapshot}
             disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+            className="lg-btn lg-btn-primary px-4 py-2 text-sm"
           >
             <Camera className="h-4 w-4" />
             Salva Snapshot
@@ -83,7 +169,143 @@ export function SnapshotsPage() {
         </div>
       </div>
 
-      <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 overflow-x-auto">
+      {/* Monitoring Charts Row */}
+      {snapshots.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="lg-card p-5">
+            <h2 className="text-sm font-semibold text-white mb-4">
+              Andamento Net Worth, Liquidità &amp; Investimenti
+            </h2>
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={trendData}>
+                  <defs>
+                    <linearGradient id="snapNwGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                  <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} />
+                  <YAxis stroke="#94a3b8" fontSize={11} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0f172a',
+                      borderColor: '#334155',
+                      borderRadius: '12px',
+                      color: '#f8fafc',
+                    }}
+                    itemStyle={{ color: '#f8fafc' }}
+                    labelStyle={{ color: '#94a3b8' }}
+                    formatter={(val: number) => formatEur(val)}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="nw"
+                    name="Net Worth"
+                    stroke="#818cf8"
+                    strokeWidth={2.5}
+                    fill="url(#snapNwGrad)"
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="investments"
+                    name="Investimenti"
+                    stroke="#10b981"
+                    strokeWidth={2}
+                    fill="transparent"
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="liquidity"
+                    name="Liquidità"
+                    stroke="#0ea5e9"
+                    strokeWidth={2}
+                    fill="transparent"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="lg-card p-5">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h2 className="text-sm font-semibold text-white">
+                {barMode === 'monthly' ? 'Variazione Mensile (Δ €)' : 'Confronto Annuale Net Worth'}
+              </h2>
+              <div className="lg-segmented">
+                <button
+                  type="button"
+                  onClick={() => setBarMode('monthly')}
+                  className={`lg-segmented-btn !px-2.5 !py-1 !text-[11px] ${
+                    barMode === 'monthly' ? 'lg-segmented-btn-active' : ''
+                  }`}
+                >
+                  Mensile Δ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBarMode('annual')}
+                  className={`lg-segmented-btn !px-2.5 !py-1 !text-[11px] ${
+                    barMode === 'annual' ? 'lg-segmented-btn-active' : ''
+                  }`}
+                >
+                  Annuale
+                </button>
+              </div>
+            </div>
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                {barMode === 'monthly' ? (
+                  <BarChart data={monthlyDeltaData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                    <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} />
+                    <YAxis stroke="#94a3b8" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0f172a',
+                        borderColor: '#334155',
+                        borderRadius: '12px',
+                        color: '#f8fafc',
+                      }}
+                      itemStyle={{ color: '#f8fafc' }}
+                      labelStyle={{ color: '#94a3b8' }}
+                      formatter={(val: number) => formatEur(val)}
+                    />
+                    <Bar dataKey="delta" name="Δ Mese" radius={[6, 6, 0, 0]}>
+                      {monthlyDeltaData.map((entry, idx) => (
+                        <Cell key={idx} fill={entry.delta >= 0 ? '#10b981' : '#f43f5e'} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                ) : (
+                  <BarChart data={annualSummaryData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                    <XAxis dataKey="label" stroke="#94a3b8" fontSize={12} />
+                    <YAxis stroke="#94a3b8" fontSize={11} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0f172a',
+                        borderColor: '#334155',
+                        borderRadius: '12px',
+                        color: '#f8fafc',
+                      }}
+                      itemStyle={{ color: '#f8fafc' }}
+                      labelStyle={{ color: '#94a3b8' }}
+                      formatter={(val: number) => formatEur(val)}
+                    />
+                    <Bar dataKey="nw" name="Net Worth Fine Anno" fill="#6366f1" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="delta" name="Crescita nell'anno" fill="#10b981" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                )}
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Historical Table */}
+      <div className="lg-card p-5 overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-slate-800 text-xs text-slate-400">
@@ -96,11 +318,12 @@ export function SnapshotsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60">
-            {snapshots.map((snap, idx) => {
-              const prev = idx > 0 ? snapshots[idx - 1].total_nw_eur : null;
+            {filteredSnapshots.map((snap) => {
+              const globalIdx = snapshots.findIndex((x) => x.id === snap.id);
+              const prev = globalIdx > 0 ? snapshots[globalIdx - 1].total_nw_eur : null;
               const delta = prev !== null ? snap.total_nw_eur - prev : null;
               return (
-                <tr key={snap.id} className="hover:bg-slate-800/30">
+                <tr key={snap.id} className="hover:bg-white/[0.03]">
                   <td className="py-3 font-mono font-medium text-white">
                     {snap.snapshot_month.slice(0, 7)}
                   </td>

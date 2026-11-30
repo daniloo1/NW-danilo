@@ -9,9 +9,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ChevronDown, ChevronRight, Filter, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Search, X } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { buildExpenseMatrix, formatEur, MONTH_LABELS } from '../lib/financeMath';
+import { LiquidSelect } from '../components/LiquidSelect';
 
 export function ExpenseAnalysisPage() {
   const { expenses, categories, subcategories, paymentMethods } = useFinance();
@@ -114,71 +115,75 @@ export function ExpenseAnalysisPage() {
             Matrice per Categoria/Sottocategoria, filtro per tag/note e drill-down dettagliato
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 sm:flex-none min-w-[190px]">
-            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 sm:flex-none min-w-[200px]">
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Filtra per tag / note..."
               value={tagQuery}
               onChange={(e) => setTagQuery(e.target.value)}
-              className="w-full rounded-xl bg-slate-900 border border-slate-700 pl-8 pr-7 py-1.5 text-sm sm:text-xs text-white placeholder:text-slate-500"
+              className="lg-input w-full pl-8 pr-7 py-2 text-xs sm:text-sm placeholder:text-slate-500"
             />
             {tagQuery && (
               <button
                 type="button"
                 onClick={() => setTagQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1.5">
-            <Filter className="h-3.5 w-3.5 text-slate-400 hidden sm:block" />
-            <select
-              value={filterPmId}
-              onChange={(e) => setFilterPmId(e.target.value)}
-              className="rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-sm sm:text-xs text-white"
+          <LiquidSelect
+            value={filterPmId}
+            onChange={setFilterPmId}
+            size="sm"
+            className="min-w-[160px]"
+            options={[
+              { value: 'ALL', label: 'Tutti i metodi' },
+              ...paymentMethods.map((pm) => ({ value: pm.id, label: pm.name })),
+            ]}
+          />
+          <LiquidSelect
+            value={String(selectedYear)}
+            onChange={(val) => setSelectedYear(Number(val))}
+            alignMenu="right"
+            size="sm"
+            className="w-24"
+            options={[2025, 2026, 2027].map((y) => ({ value: String(y), label: String(y) }))}
+          />
+          <div className="lg-segmented">
+            <button
+              type="button"
+              onClick={() => expandAll(true)}
+              className={`lg-segmented-btn ${
+                matrix.rows.length > 0 && matrix.rows.every((r) => expanded[r.category.id])
+                  ? 'lg-segmented-btn-active'
+                  : ''
+              }`}
             >
-              <option value="ALL">Tutti i metodi</option>
-              {paymentMethods.map((pm) => (
-                <option key={pm.id} value={pm.id}>
-                  {pm.name}
-                </option>
-              ))}
-            </select>
+              <ChevronsUpDown className="h-3.5 w-3.5" />
+              Espandi
+            </button>
+            <button
+              type="button"
+              onClick={() => expandAll(false)}
+              className={`lg-segmented-btn ${
+                matrix.rows.every((r) => !expanded[r.category.id])
+                  ? 'lg-segmented-btn-active'
+                  : ''
+              }`}
+            >
+              <ChevronsDownUp className="h-3.5 w-3.5" />
+              Comprimi
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => expandAll(true)}
-            className="rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
-          >
-            Espandi
-          </button>
-          <button
-            type="button"
-            onClick={() => expandAll(false)}
-            className="rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
-          >
-            Comprimi
-          </button>
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-sm text-white"
-          >
-            {[2025, 2026, 2027].map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
         </div>
       </div>
 
       {/* Stacked Monthly Chart */}
-      <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+      <div className="lg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h2 className="text-sm font-semibold text-white">
             Distribuzione Mensile per Categoria ({selectedYear})
@@ -219,19 +224,19 @@ export function ExpenseAnalysisPage() {
       </div>
 
       {/* Expandable Matrix */}
-      <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 overflow-hidden">
+      <div className="lg-card p-5 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-700 text-slate-400">
                 <th className="pb-3 pr-4 font-semibold min-w-[190px]">Categoria / Sottocategoria</th>
                 {MONTH_LABELS.map((m) => (
-                  <th key={m} className="pb-3 px-2 text-right font-medium">
+                  <th key={m} className="pb-3 px-2 text-right font-medium whitespace-nowrap">
                     {m}
                   </th>
                 ))}
-                <th className="pb-3 pl-3 text-right font-semibold text-white">TOTALE {selectedYear}</th>
-                <th className="pb-3 pl-3 text-right font-medium">Media/Mese</th>
+                <th className="pb-3 pl-3 text-right font-semibold text-white whitespace-nowrap">TOTALE {selectedYear}</th>
+                <th className="pb-3 pl-3 text-right font-medium whitespace-nowrap">Media/Mese</th>
                 <th className="pb-3 pl-3 text-right font-medium">%</th>
               </tr>
             </thead>
@@ -245,7 +250,7 @@ export function ExpenseAnalysisPage() {
                       onClick={() => toggleCat(row.category.id)}
                       className="bg-slate-800/35 hover:bg-slate-800/60 cursor-pointer font-semibold"
                     >
-                      <td className="py-2.5 pr-4 text-white flex items-center gap-2">
+                      <td className="py-2.5 pr-4 text-white flex items-center gap-2 whitespace-nowrap">
                         {isOpen ? (
                           <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
                         ) : (
@@ -260,20 +265,20 @@ export function ExpenseAnalysisPage() {
                       {row.months.map((val, idx) => (
                         <td
                           key={idx}
-                          className={`py-2.5 px-2 text-right font-mono ${
+                          className={`py-2.5 px-2 text-right font-mono whitespace-nowrap ${
                             val > 0 ? 'text-slate-100' : 'text-slate-600'
                           }`}
                         >
-                          {val > 0 ? val.toFixed(0) : '—'}
+                          {val > 0 ? formatEur(val) : '—'}
                         </td>
                       ))}
-                      <td className="py-2.5 pl-3 text-right font-mono text-indigo-300">
+                      <td className="py-2.5 pl-3 text-right font-mono text-indigo-300 whitespace-nowrap">
                         {formatEur(row.total)}
                       </td>
-                      <td className="py-2.5 pl-3 text-right font-mono text-slate-300">
+                      <td className="py-2.5 pl-3 text-right font-mono text-slate-300 whitespace-nowrap">
                         {formatEur(row.monthlyAvg)}
                       </td>
-                      <td className="py-2.5 pl-3 text-right font-mono text-slate-400">
+                      <td className="py-2.5 pl-3 text-right font-mono text-slate-400 whitespace-nowrap">
                         {pct.toFixed(1)}%
                       </td>
                     </tr>
@@ -281,24 +286,24 @@ export function ExpenseAnalysisPage() {
                     {isOpen &&
                       row.subcategories.map((sub) => (
                         <tr key={sub.name} className="hover:bg-slate-900/50 text-slate-300">
-                          <td className="py-2 pr-4 pl-9 text-slate-400">{sub.name}</td>
+                          <td className="py-2 pr-4 pl-9 text-slate-400 whitespace-nowrap">{sub.name}</td>
                           {sub.months.map((val, idx) => (
                             <td
                               key={idx}
-                              className={`py-2 px-2 text-right font-mono ${
+                              className={`py-2 px-2 text-right font-mono whitespace-nowrap ${
                                 val > 0 ? 'text-slate-300' : 'text-slate-700'
                               }`}
                             >
-                              {val > 0 ? val.toFixed(2) : '—'}
+                              {val > 0 ? formatEur(val) : '—'}
                             </td>
                           ))}
-                          <td className="py-2 pl-3 text-right font-mono text-slate-200">
+                          <td className="py-2 pl-3 text-right font-mono text-slate-200 whitespace-nowrap">
                             {formatEur(sub.total)}
                           </td>
-                          <td className="py-2 pl-3 text-right font-mono text-slate-500">
+                          <td className="py-2 pl-3 text-right font-mono text-slate-500 whitespace-nowrap">
                             {formatEur(sub.total / matrix.activeMonthCount)}
                           </td>
-                          <td className="py-2 pl-3 text-right font-mono text-slate-500">
+                          <td className="py-2 pl-3 text-right font-mono text-slate-500 whitespace-nowrap">
                             {row.total > 0 ? `${((sub.total / row.total) * 100).toFixed(0)}%` : '0%'}
                           </td>
                         </tr>
@@ -309,19 +314,19 @@ export function ExpenseAnalysisPage() {
 
               {/* Grand Total Footer */}
               <tr className="border-t-2 border-slate-700 bg-slate-950 font-bold text-white">
-                <td className="py-3 pr-4">TOTALE MENSILE</td>
+                <td className="py-3 pr-4 whitespace-nowrap">TOTALE MENSILE</td>
                 {matrix.monthlyTotals.map((val, idx) => (
-                  <td key={idx} className="py-3 px-2 text-right font-mono text-emerald-300">
-                    {val > 0 ? val.toFixed(0) : '0'}
+                  <td key={idx} className="py-3 px-2 text-right font-mono text-emerald-300 whitespace-nowrap">
+                    {formatEur(val)}
                   </td>
                 ))}
-                <td className="py-3 pl-3 text-right font-mono text-emerald-400">
+                <td className="py-3 pl-3 text-right font-mono text-emerald-400 whitespace-nowrap">
                   {formatEur(matrix.grandTotal)}
                 </td>
-                <td className="py-3 pl-3 text-right font-mono text-slate-300">
+                <td className="py-3 pl-3 text-right font-mono text-slate-300 whitespace-nowrap">
                   {formatEur(matrix.grandTotal / matrix.activeMonthCount)}
                 </td>
-                <td className="py-3 pl-3 text-right font-mono">100%</td>
+                <td className="py-3 pl-3 text-right font-mono whitespace-nowrap">100%</td>
               </tr>
             </tbody>
           </table>
@@ -330,7 +335,7 @@ export function ExpenseAnalysisPage() {
 
       {/* Subcategory Drill-Down Panel */}
       {drillRow && (
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-5">
+        <div className="lg-card p-5 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-white">

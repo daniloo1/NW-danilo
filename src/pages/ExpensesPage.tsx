@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Calendar,
   PauseCircle,
   Pencil,
@@ -13,6 +16,7 @@ import {
 import { useFinance } from '../context/FinanceContext';
 import { supabase } from '../lib/supabase';
 import { formatEur } from '../lib/financeMath';
+import { LiquidSelect } from '../components/LiquidSelect';
 import type { Expense, RecurringExpense } from '../types/finance';
 
 export function ExpensesPage() {
@@ -42,11 +46,22 @@ export function ExpensesPage() {
   // Edit modal
   const [editingExp, setEditingExp] = useState<Expense | null>(null);
 
-  // Filters
+  // Filters & Sorting
   const [filterYear, setFilterYear] = useState<string>(String(new Date().getFullYear()));
   const [filterMonth, setFilterMonth] = useState<string>('ALL');
   const [filterCat, setFilterCat] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'date' | 'category' | 'subcategory' | 'method' | 'notes' | 'amount'>('date');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const toggleSort = (col: typeof sortBy) => {
+    if (sortBy === col) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(col);
+      setSortDir(col === 'date' || col === 'amount' ? 'desc' : 'asc');
+    }
+  };
 
   // Recurring Form State
   const [recCatId, setRecCatId] = useState('');
@@ -111,7 +126,7 @@ export function ExpensesPage() {
   const pmMap = useMemo(() => new Map(paymentMethods.map((p) => [p.id, p])), [paymentMethods]);
 
   const filteredExpenses = useMemo(() => {
-    return expenses.filter((e) => {
+    const filtered = expenses.filter((e) => {
       if (filterYear !== 'ALL' && !e.expense_date.startsWith(`${filterYear}-`)) return false;
       if (filterMonth !== 'ALL' && e.expense_date.slice(5, 7) !== filterMonth) return false;
       if (filterCat !== 'ALL' && e.category_id !== filterCat) return false;
@@ -124,7 +139,36 @@ export function ExpensesPage() {
       }
       return true;
     });
-  }, [expenses, filterYear, filterMonth, filterCat, searchQuery, catMap, subMap]);
+
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return filtered.slice().sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === 'date') {
+        cmp = a.expense_date.localeCompare(b.expense_date);
+      } else if (sortBy === 'category') {
+        cmp = (catMap.get(a.category_id)?.name ?? '').localeCompare(
+          catMap.get(b.category_id)?.name ?? '',
+          'it',
+        );
+      } else if (sortBy === 'subcategory') {
+        cmp = (a.subcategory_id ? subMap.get(a.subcategory_id)?.name ?? '' : '').localeCompare(
+          b.subcategory_id ? subMap.get(b.subcategory_id)?.name ?? '' : '',
+          'it',
+        );
+      } else if (sortBy === 'method') {
+        cmp = (a.payment_method_id ? pmMap.get(a.payment_method_id)?.name ?? '' : '').localeCompare(
+          b.payment_method_id ? pmMap.get(b.payment_method_id)?.name ?? '' : '',
+          'it',
+        );
+      } else if (sortBy === 'notes') {
+        cmp = (a.notes ?? '').localeCompare(b.notes ?? '', 'it');
+      } else if (sortBy === 'amount') {
+        cmp = Number(a.amount) - Number(b.amount);
+      }
+      if (cmp !== 0) return cmp * dir;
+      return b.expense_date.localeCompare(a.expense_date);
+    });
+  }, [expenses, filterYear, filterMonth, filterCat, searchQuery, catMap, subMap, pmMap, sortBy, sortDir]);
 
   const filteredTotal = useMemo(
     () => filteredExpenses.reduce((acc, e) => acc + Number(e.amount), 0),
@@ -244,24 +288,18 @@ export function ExpensesPage() {
             Inserimento rapido con tendina dipendente e gestione spese mensili ricorrenti
           </p>
         </div>
-        <div className="flex rounded-xl bg-slate-900 border border-slate-800 p-1">
+        <div className="lg-segmented w-fit">
           <button
             type="button"
             onClick={() => setActiveTab('list')}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer ${
-              activeTab === 'list' ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`lg-segmented-btn ${activeTab === 'list' ? 'lg-segmented-btn-active' : ''}`}
           >
             Registro Spese
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('recurring')}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'recurring'
-                ? 'bg-indigo-500 text-white'
-                : 'text-slate-400 hover:text-white'
-            }`}
+            className={`lg-segmented-btn ${activeTab === 'recurring' ? 'lg-segmented-btn-active' : ''}`}
           >
             <Repeat className="h-3.5 w-3.5" />
             Ricorrenti ({recurringExpenses.filter((r) => r.is_active).length})
@@ -274,7 +312,7 @@ export function ExpensesPage() {
           {/* Quick Entry Form */}
           <form
             onSubmit={handleAddExpense}
-            className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4"
+            className="lg-card p-5 space-y-4"
           >
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
               <Plus className="h-4 w-4 text-indigo-400" />
@@ -288,39 +326,30 @@ export function ExpensesPage() {
                   required
                   value={expDate}
                   onChange={(e) => setExpDate(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  className="lg-input w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Categoria</label>
-                <select
+                <LiquidSelect
                   value={expCatId}
-                  onChange={(e) => setExpCatId(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                >
-                  {categories
+                  onChange={setExpCatId}
+                  size="sm"
+                  options={categories
                     .filter((c) => c.is_active)
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                </select>
+                    .map((c) => ({ value: c.id, label: c.name, color: c.color }))}
+                />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Sottocategoria</label>
-                <select
+                <LiquidSelect
                   value={expSubId}
-                  onChange={(e) => setExpSubId(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                >
-                  {activeSubcategories.length === 0 && <option value="">Nessuna</option>}
-                  {activeSubcategories.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setExpSubId}
+                  disabled={activeSubcategories.length === 0}
+                  placeholder="Nessuna"
+                  size="sm"
+                  options={activeSubcategories.map((s) => ({ value: s.id, label: s.name }))}
+                />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Importo (€)</label>
@@ -332,24 +361,19 @@ export function ExpensesPage() {
                   placeholder="0.00"
                   value={expAmount}
                   onChange={(e) => setExpAmount(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="lg-input w-full px-3 py-2 text-sm font-mono"
                 />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Metodo</label>
-                <select
+                <LiquidSelect
                   value={expPmId}
-                  onChange={(e) => setExpPmId(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
-                >
-                  {paymentMethods
+                  onChange={setExpPmId}
+                  size="sm"
+                  options={paymentMethods
                     .filter((p) => p.is_active)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                </select>
+                    .map((p) => ({ value: p.id, label: p.name }))}
+                />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Note</label>
@@ -359,12 +383,12 @@ export function ExpensesPage() {
                     placeholder="Es. Cena, benzina..."
                     value={expNotes}
                     onChange={(e) => setExpNotes(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                    className="lg-input w-full px-3 py-2 text-sm"
                   />
                   <button
                     type="submit"
                     disabled={savingExp}
-                    className="shrink-0 rounded-xl bg-indigo-500 hover:bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition cursor-pointer disabled:opacity-50"
+                    className="lg-btn lg-btn-primary shrink-0 px-4 py-2 text-sm"
                   >
                     Salva
                   </button>
@@ -374,65 +398,62 @@ export function ExpensesPage() {
           </form>
 
           {/* Filters & Stats */}
-          <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+          <div className="lg-card p-5 space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative">
-                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
                   <input
                     type="text"
                     placeholder="Cerca note o categoria..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="rounded-xl bg-slate-950 border border-slate-700 pl-9 pr-3 py-1.5 text-sm text-white w-52"
+                    className="lg-input pl-9 pr-3 py-2 text-xs sm:text-sm w-52"
                   />
                 </div>
-                <select
+                <LiquidSelect
                   value={filterYear}
-                  onChange={(e) => setFilterYear(e.target.value)}
-                  className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-white"
-                >
-                  <option value="ALL">Tutti gli anni</option>
-                  <option value="2026">2026</option>
-                  <option value="2027">2027</option>
-                </select>
-                <select
+                  onChange={setFilterYear}
+                  size="sm"
+                  className="w-36"
+                  options={[
+                    { value: 'ALL', label: 'Tutti gli anni' },
+                    { value: '2025', label: '2025' },
+                    { value: '2026', label: '2026' },
+                    { value: '2027', label: '2027' },
+                  ]}
+                />
+                <LiquidSelect
                   value={filterMonth}
-                  onChange={(e) => setFilterMonth(e.target.value)}
-                  className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-white"
-                >
-                  <option value="ALL">Tutti i mesi</option>
-                  {[
-                    ['01', 'Gennaio'],
-                    ['02', 'Febbraio'],
-                    ['03', 'Marzo'],
-                    ['04', 'Aprile'],
-                    ['05', 'Maggio'],
-                    ['06', 'Giugno'],
-                    ['07', 'Luglio'],
-                    ['08', 'Agosto'],
-                    ['09', 'Settembre'],
-                    ['10', 'Ottobre'],
-                    ['11', 'Novembre'],
-                    ['12', 'Dicembre'],
-                  ].map(([val, lbl]) => (
-                    <option key={val} value={val}>
-                      {lbl}
-                    </option>
-                  ))}
-                </select>
-                <select
+                  onChange={setFilterMonth}
+                  size="sm"
+                  className="w-36"
+                  options={[
+                    { value: 'ALL', label: 'Tutti i mesi' },
+                    { value: '01', label: 'Gennaio' },
+                    { value: '02', label: 'Febbraio' },
+                    { value: '03', label: 'Marzo' },
+                    { value: '04', label: 'Aprile' },
+                    { value: '05', label: 'Maggio' },
+                    { value: '06', label: 'Giugno' },
+                    { value: '07', label: 'Luglio' },
+                    { value: '08', label: 'Agosto' },
+                    { value: '09', label: 'Settembre' },
+                    { value: '10', label: 'Ottobre' },
+                    { value: '11', label: 'Novembre' },
+                    { value: '12', label: 'Dicembre' },
+                  ]}
+                />
+                <LiquidSelect
                   value={filterCat}
-                  onChange={(e) => setFilterCat(e.target.value)}
-                  className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm text-white"
-                >
-                  <option value="ALL">Tutte le categorie</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setFilterCat}
+                  size="sm"
+                  className="w-44"
+                  options={[
+                    { value: 'ALL', label: 'Tutte le categorie' },
+                    ...categories.map((c) => ({ value: c.id, label: c.name, color: c.color })),
+                  ]}
+                />
               </div>
               <div className="flex items-center gap-4 text-sm">
                 <span className="text-slate-400">
@@ -449,12 +470,38 @@ export function ExpensesPage() {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-800 text-xs text-slate-400">
-                    <th className="pb-2.5 font-medium">Data</th>
-                    <th className="pb-2.5 font-medium">Categoria</th>
-                    <th className="pb-2.5 font-medium">Sottocategoria</th>
-                    <th className="pb-2.5 font-medium">Metodo</th>
-                    <th className="pb-2.5 font-medium">Note</th>
-                    <th className="pb-2.5 font-medium text-right">Importo</th>
+                    {[
+                      { id: 'date', label: 'Data', right: false },
+                      { id: 'category', label: 'Categoria', right: false },
+                      { id: 'subcategory', label: 'Sottocategoria', right: false },
+                      { id: 'method', label: 'Metodo', right: false },
+                      { id: 'notes', label: 'Note', right: false },
+                      { id: 'amount', label: 'Importo', right: true },
+                    ].map((col) => {
+                      const active = sortBy === col.id;
+                      return (
+                        <th key={col.id} className={`pb-2.5 font-medium ${col.right ? 'text-right' : ''}`}>
+                          <button
+                            type="button"
+                            onClick={() => toggleSort(col.id as typeof sortBy)}
+                            className={`inline-flex items-center gap-1 hover:text-white transition cursor-pointer ${
+                              active ? 'text-indigo-300 font-semibold' : ''
+                            }`}
+                          >
+                            <span>{col.label}</span>
+                            {active ? (
+                              sortDir === 'asc' ? (
+                                <ArrowUp className="h-3 w-3" />
+                              ) : (
+                                <ArrowDown className="h-3 w-3" />
+                              )
+                            ) : (
+                              <ArrowUpDown className="h-3 w-3 opacity-40" />
+                            )}
+                          </button>
+                        </th>
+                      );
+                    })}
                     <th className="pb-2.5 font-medium text-right">Azioni</th>
                   </tr>
                 </thead>

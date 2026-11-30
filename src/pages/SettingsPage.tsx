@@ -7,6 +7,7 @@ export function SettingsPage() {
   const {
     userId,
     settings,
+    assetGoals,
     categories,
     subcategories,
     paymentMethods,
@@ -19,6 +20,9 @@ export function SettingsPage() {
 
   const [goalInput, setGoalInput] = useState(String(settings?.nw_goal_eur ?? 100000));
   const [houseGoalInput, setHouseGoalInput] = useState(String(settings?.house_goal_eur ?? 35000));
+  const [newGoalLabel, setNewGoalLabel] = useState('');
+  const [newGoalColor, setNewGoalColor] = useState('#8b5cf6');
+  const [newGoalTarget, setNewGoalTarget] = useState('');
   const [newCatName, setNewCatName] = useState('');
   const [newCatColor, setNewCatColor] = useState('#6366f1');
   const [subInputs, setSubInputs] = useState<Record<string, string>>({});
@@ -38,6 +42,43 @@ export function SettingsPage() {
       house_goal_eur: parseFloat(houseGoalInput) || 35000,
       updated_at: new Date().toISOString(),
     });
+    await reloadAll();
+  };
+
+  const handleAddAssetGoal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userId || !newGoalLabel.trim()) return;
+    const slug = newGoalLabel
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    if (!slug) return;
+    await supabase.from('asset_goals').upsert(
+      {
+        user_id: userId,
+        slug,
+        label: newGoalLabel.trim(),
+        color: newGoalColor,
+        target_eur: newGoalTarget ? parseFloat(newGoalTarget) : null,
+        sort_order: assetGoals.length,
+      },
+      { onConflict: 'user_id,slug' },
+    );
+    setNewGoalLabel('');
+    setNewGoalTarget('');
+    await reloadAll();
+  };
+
+  const handleDeleteAssetGoal = async (id: string, slug: string) => {
+    if (slug === 'long_term' || slug === 'house') {
+      alert('I tag base Long-Term e Fondo Casa non possono essere eliminati.');
+      return;
+    }
+    if (!confirm('Eliminare questo tag obiettivo? Gli asset associati torneranno su Long-Term.')) return;
+    await supabase.from('assets').update({ goal_tag: 'long_term', bucket: 'long_term' }).eq('goal_tag', slug);
+    await supabase.from('bank_accounts').update({ goal_tag: 'liquidity', bucket: 'liquidity' }).eq('goal_tag', slug);
+    await supabase.from('asset_goals').delete().eq('id', id);
     await reloadAll();
   };
 
@@ -287,8 +328,75 @@ export function SettingsPage() {
         </div>
       </div>
 
+      {/* Tag Obiettivo Asset & Conti */}
+      <div className="lg-card p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Tag Obiettivo per Asset &amp; Conti</h2>
+            <p className="text-xs text-slate-400">
+              Crea nuovi tag (es. Pensione, Trading, Emergenza) selezionabili nel Portafoglio
+            </p>
+          </div>
+          <form onSubmit={handleAddAssetGoal} className="flex flex-wrap items-center gap-2">
+            <input
+              type="color"
+              value={newGoalColor}
+              onChange={(e) => setNewGoalColor(e.target.value)}
+              className="h-9 w-9 rounded-lg bg-slate-950 border border-slate-700 cursor-pointer"
+            />
+            <input
+              type="text"
+              placeholder="Nome tag (es. Pensione)..."
+              value={newGoalLabel}
+              onChange={(e) => setNewGoalLabel(e.target.value)}
+              className="lg-input px-3 py-1.5 text-sm"
+            />
+            <input
+              type="number"
+              placeholder="Target € (opz.)"
+              value={newGoalTarget}
+              onChange={(e) => setNewGoalTarget(e.target.value)}
+              className="lg-input w-32 px-3 py-1.5 text-sm font-mono"
+            />
+            <button
+              type="submit"
+              className="lg-btn lg-btn-primary px-3 py-2 text-xs"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Aggiungi Tag
+            </button>
+          </form>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {assetGoals.map((g) => (
+            <div
+              key={g.id}
+              className="lg-card-nested inline-flex items-center gap-2 px-3 py-1.5 text-xs"
+            >
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: g.color }} />
+              <span className="font-semibold text-white">{g.label}</span>
+              {g.target_eur && (
+                <span className="text-slate-400 font-mono">
+                  (target {Number(g.target_eur).toLocaleString('it-IT')} €)
+                </span>
+              )}
+              {g.slug !== 'long_term' && g.slug !== 'house' && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteAssetGoal(g.id, g.slug)}
+                  className="text-slate-500 hover:text-rose-400 cursor-pointer ml-1"
+                  title="Elimina tag"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Categories & Subcategories Manager */}
-      <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-4">
+      <div className="lg-card p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-white">Categorie &amp; Sottocategorie Spese</h2>
           <form onSubmit={handleAddCategory} className="flex gap-2">
