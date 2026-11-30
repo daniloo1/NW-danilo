@@ -27,7 +27,6 @@ import {
   X,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
-import { APP_THEMES, useTheme } from '../context/ThemeContext';
 import { computeMonthlyCashflow, formatEur, formatMonthYearLabel, formatPct, MONTH_LABELS } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
 import type { Category } from '../types/finance';
@@ -75,7 +74,6 @@ export function DashboardPage() {
     toggleAssetFavorite,
   } = useFinance();
 
-  const { theme, setTheme } = useTheme();
   const now = new Date();
   const currentYear = now.getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
@@ -290,43 +288,23 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Dashboard Patrimonio</h1>
           <p className="text-sm text-slate-400">
             Panoramica aggiornata al {now.toLocaleDateString('it-IT', { dateStyle: 'long' })}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="lg-segmented" title="Tema interfaccia">
-            {APP_THEMES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTheme(t.id)}
-                className={`lg-segmented-btn !px-2.5 !py-1 !text-[11px] ${
-                  theme === t.id ? 'lg-segmented-btn-active' : ''
-                }`}
-              >
-                <span
-                  className="h-2 w-2 rounded-full shrink-0 border border-white/30"
-                  style={{ backgroundColor: t.dotColor }}
-                />
-                <span>{t.label}</span>
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center gap-2">
-            <label className="text-xs text-slate-400">Anno:</label>
-            <LiquidSelect
-              value={String(selectedYear)}
-              onChange={(val) => setSelectedYear(Number(val))}
-              alignMenu="right"
-              size="xs"
-              className="w-24"
-              options={[2025, 2026, 2027].map((y) => ({ value: String(y), label: String(y) }))}
-            />
-          </div>
+        <div className="flex items-center gap-2">
+          <label className="text-xs text-slate-400">Anno:</label>
+          <LiquidSelect
+            value={String(selectedYear)}
+            onChange={(val) => setSelectedYear(Number(val))}
+            alignMenu="right"
+            size="xs"
+            className="w-24"
+            options={[2025, 2026, 2027].map((y) => ({ value: String(y), label: String(y) }))}
+          />
         </div>
       </div>
 
