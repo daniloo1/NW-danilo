@@ -760,13 +760,39 @@ export function mapAssetToMacroClass(assetType: string, assetName: string): stri
     return 'Oro & ETC';
   }
   if (
+    t.includes('reit') ||
+    t.includes('immob') ||
+    n.includes('reit') ||
+    n.includes('property') ||
+    n.includes('immobiliar')
+  ) {
+    return 'Immobiliare (REIT)';
+  }
+  if (
+    t.includes('monet') ||
+    n.includes('xeon') ||
+    n.includes('overnight') ||
+    n.includes('c3m') ||
+    n.includes('monetary') ||
+    n.includes('cash')
+  ) {
+    return 'Monetario';
+  }
+  if (
     t.includes('obblig') ||
     t.includes('bond') ||
+    t.includes('btp') ||
+    t.includes('titol') ||
     n.includes('bond') ||
-    n.includes('xeon') ||
-    n.includes('overnight')
+    n.includes('btp') ||
+    n.includes('treasury') ||
+    n.includes('bund') ||
+    n.includes('gov') ||
+    n.includes('cbef') ||
+    n.includes('aggh') ||
+    n.includes('vgea')
   ) {
-    return 'Obbligazioni & Monetario';
+    return 'Titoli di Stato & BTP';
   }
   return 'Azionario';
 }

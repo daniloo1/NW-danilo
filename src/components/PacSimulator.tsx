@@ -164,7 +164,6 @@ export function PacSimulator() {
   const [years, setYears] = useState<number>(actualDefaults.yrs);
   const [targetAmount, setTargetAmount] = useState<string>(String(actualDefaults.target));
   const [showRealValue, setShowRealValue] = useState<boolean>(false);
-  const [showScenarios, setShowScenarios] = useState<boolean>(true);
 
   // Scalable Multi-Milestone Planner
   const [milestones, setMilestones] = useState<MilestoneDraft[]>(() =>
@@ -638,7 +637,7 @@ export function PacSimulator() {
           )}
         </div>
 
-        {/* Result KPIs + Consulting Toggles */}
+        {/* Result KPIs + Real Value Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -651,17 +650,6 @@ export function PacSimulator() {
               }`}
             >
               {showRealValue ? '✓ Potere d’acquisto reale (-2,2%/a)' : 'Valore Nominale (attiva netto inflazione)'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowScenarios((v) => !v)}
-              className={`h-8 px-3 rounded-xl text-xs font-medium border transition cursor-pointer ${
-                showScenarios
-                  ? 'bg-purple-500/20 border-purple-400/40 text-purple-200'
-                  : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white'
-              }`}
-            >
-              {showScenarios ? '✓ 3 Scenari (-2% / Base / +2%)' : 'Mostra 3 Scenari'}
             </button>
           </div>
           <div className="text-[11px] text-zinc-400 lg-num privacy-blur">
@@ -678,8 +666,8 @@ export function PacSimulator() {
             <div className="text-lg font-bold text-white lg-num privacy-blur mt-0.5">
               {formatEur(showRealValue ? sim.realFinalValue : sim.finalValue, 0)}
             </div>
-            {showScenarios && !showRealValue && (
-              <div className="text-[10px] text-zinc-500 lg-num privacy-blur mt-0.5">
+            {!showRealValue && (
+              <div className="text-[10px] text-zinc-400 lg-num privacy-blur mt-0.5">
                 Range: {formatEur(sim.pessimisticFinalValue, 0)} – {formatEur(sim.optimisticFinalValue, 0)}
               </div>
             )}
@@ -769,28 +757,6 @@ export function PacSimulator() {
                   }}
                 />
               ))}
-              {showScenarios && !showRealValue && (
-                <>
-                  <Area
-                    type="linear"
-                    dataKey="optimisticValue"
-                    name="Scenario Ottimistico (+2%)"
-                    stroke="#a855f7"
-                    strokeDasharray="3 3"
-                    strokeWidth={1.25}
-                    fill="transparent"
-                  />
-                  <Area
-                    type="linear"
-                    dataKey="pessimisticValue"
-                    name="Scenario Prudente (-2%)"
-                    stroke="#f59e0b"
-                    strokeDasharray="3 3"
-                    strokeWidth={1.25}
-                    fill="transparent"
-                  />
-                </>
-              )}
               {hasActiveMilestones && (
                 <Area
                   type="linear"

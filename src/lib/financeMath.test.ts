@@ -12,6 +12,7 @@ import {
   adaptPresetToScope,
   ALLOCATION_PRESETS,
   computeFinancialHealthCheck,
+  computeProfileDrivenAllocation,
   DEFAULT_INVESTOR_PROFILE,
   distributeMacroTargetsToAssets,
 } from './portfolioAdvisor';
@@ -264,8 +265,8 @@ describe('simulatePacProjection', () => {
     expect(sum).toBeCloseTo(100, 0);
   });
 
-  it('computes personalized financial health checks', () => {
-    const pills = computeFinancialHealthCheck({
+  it('computes personalized financial health checks and profile-driven allocation', () => {
+    const { pills } = computeFinancialHealthCheck({
       profile: DEFAULT_INVESTOR_PROFILE,
       avgMonthlyExpenses: 1000,
       avgMonthlyIncome: 2200,
@@ -273,11 +274,34 @@ describe('simulatePacProjection', () => {
       totalLiquidity: 6500,
       pacMonthly: 600,
       activePositions: [],
-      macroTargets: { Azionario: 60, 'Obbligazioni & Monetario': 40 },
+      macroTargets: { Azionario: 60, 'Titoli di Stato & BTP': 40 },
     });
     expect(pills).toHaveLength(4);
     expect(pills.find((p) => p.id === 'emergency')?.status).toBe('ok');
     expect(pills.find((p) => p.id === 'pac_sustain')?.status).toBe('ok');
+
+    // Changing age / drawdown tolerance must change equity allocation
+    const youngAgg = computeProfileDrivenAllocation({
+      profile: { age: 25, incomeStability: 'fisso', emergencyMonthsTarget: 6, maxDrawdownComfort: 35, debtBurden: 'nessuno' },
+      scope: 'long_term',
+      scopeLabel: 'Long-Term',
+      horizonYears: 15,
+      stylePreference: 'gold',
+      includeLiquidity: false,
+      emergencyMonthsCovered: 7,
+    });
+    const prudentOlder = computeProfileDrivenAllocation({
+      profile: { age: 55, incomeStability: 'variabile', emergencyMonthsTarget: 6, maxDrawdownComfort: 10, debtBurden: 'alto' },
+      scope: 'long_term',
+      scopeLabel: 'Long-Term',
+      horizonYears: 15,
+      stylePreference: 'gold',
+      includeLiquidity: false,
+      emergencyMonthsCovered: 7,
+    });
+    expect(youngAgg.targets['Azionario']).toBeGreaterThan(prudentOlder.targets['Azionario']);
+    const sum = Object.values(youngAgg.targets).reduce((a, b) => a + b, 0);
+    expect(sum).toBe(100);
   });
 });
 

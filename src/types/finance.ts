@@ -20,6 +20,7 @@ export interface InvestorProfile {
   incomeStability: 'fisso' | 'misto' | 'variabile';
   emergencyMonthsTarget: number;
   maxDrawdownComfort: 10 | 20 | 35;
+  debtBurden?: 'nessuno' | 'gestibile' | 'alto';
 }
 
 export interface ScopeStrategyState {
@@ -42,14 +43,6 @@ export interface TargetAllocationConfig {
   assetTargets: Record<string, number>;
   investorProfile?: InvestorProfile;
   strategiesByScope?: Record<string, ScopeStrategyState>;
-}
-
-export interface AdvisorMessage {
-  id: string;
-  user_id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  created_at: string;
 }
 
 export interface UserSettings {

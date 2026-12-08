@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Check, Download, KeyRound, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, Download, FileText, KeyRound, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { changePinCode, supabase } from '../lib/supabase';
+import { buildFullAiExportReport } from '../lib/portfolioAdvisor';
 import type { Category } from '../types/finance';
 
 const DEFAULT_UNCATEGORIZED_NAME = 'Senza categoria';
@@ -10,15 +11,29 @@ const DEFAULT_UNCATEGORIZED_NAME = 'Senza categoria';
 export function SettingsPage() {
   const {
     userId,
+    selectedYear,
     settings,
     assetGoals,
     categories,
     subcategories,
     paymentMethods,
     expenses,
+    recurringExpenses,
+    bankAccounts,
     positions,
+    activePositions,
+    closedPositions,
+    pacPlans,
+    snapshots,
     assetTransactions,
     incomes,
+    totalNetWorth,
+    totalLiquidity,
+    operationalLiquidityTotal,
+    totalInvestmentsValue,
+    totalInvestmentsCost,
+    totalPortfolioPnl,
+    totalRealizedPnl,
     reloadAll,
   } = useFinance();
   const { toast, confirmDialog } = useFeedback();
@@ -368,6 +383,44 @@ export function SettingsPage() {
     XLSX.writeFile(wb, `NW_Danilo_Export_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
+  const handleExportTextForAi = () => {
+    const report = buildFullAiExportReport({
+      selectedYear,
+      nwGoal: settings?.nw_goal_eur ?? 100000,
+      houseGoal: settings?.house_goal_eur ?? 35000,
+      assetGoals,
+      bankAccounts,
+      activePositions,
+      closedPositions,
+      pacPlans,
+      expenses,
+      recurringExpenses,
+      categories,
+      subcategories,
+      incomes,
+      snapshots,
+      totalNetWorth,
+      totalLiquidity,
+      operationalLiquidityTotal,
+      totalInvestmentsValue,
+      totalInvestmentsCost,
+      totalPortfolioPnl,
+      totalRealizedPnl,
+      investorProfile: settings?.target_allocation_json?.investorProfile,
+      macroTargets: settings?.target_allocation_json?.macroTargets,
+    });
+    const blob = new Blob([report], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `NW_Danilo_Report_AI_${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast({ message: 'Report testuale completo scaricato per AI', type: 'success' });
+  };
+
   return (
     <div className="space-y-6">
       <div className="lg-page-header">
@@ -378,6 +431,14 @@ export function SettingsPage() {
           </p>
         </div>
         <div className="lg-header-actions">
+          <button
+            type="button"
+            onClick={handleExportTextForAi}
+            className="lg-btn lg-btn-secondary h-9 px-3.5 text-xs sm:text-sm"
+          >
+            <FileText className="h-4 w-4 text-[#30D158]" />
+            Report AI (.txt)
+          </button>
           <button
             type="button"
             onClick={handleExportExcel}
