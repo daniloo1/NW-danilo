@@ -105,7 +105,7 @@ export async function askPortfolioAdvisor(params: {
   message: string;
   contextSummary: string;
   userApiKey?: string;
-  model?: 'gemini-2.5-flash' | 'gemini-2.5-pro';
+  tier?: 'fast' | 'pro';
 }) {
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
@@ -127,5 +127,5 @@ export async function askPortfolioAdvisor(params: {
     if (data.error === 'MISSING_API_KEY') err.code = 'MISSING_API_KEY';
     throw err;
   }
-  return data as { reply: string };
+  return data as { reply: string; usedModel?: string };
 }

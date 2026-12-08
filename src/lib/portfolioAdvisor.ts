@@ -28,18 +28,66 @@ export interface AllocationPreset {
 
 export const ALLOCATION_PRESETS: AllocationPreset[] = [
   {
+    id: 'all_equity_world',
+    name: '100% Azionario Globale',
+    author: 'Massima Crescita',
+    badge: 'Dinamico',
+    horizon: '15+ anni',
+    risk: 'dinamico',
+    description: 'Pura crescita composta globale (es. IWDA + EIMI o VWCE) per orizzonti molto lunghi.',
+    targets: {
+      Azionario: 100,
+      'Oro & ETC': 0,
+      Crypto: 0,
+      'Obbligazioni & Monetario': 0,
+      Liquidità: 0,
+    },
+  },
+  {
+    id: 'lifestrategy_80_20',
+    name: '80/20 Growth',
+    author: 'Vanguard LifeStrategy',
+    badge: 'Dinamico',
+    horizon: '10+ anni',
+    risk: 'dinamico',
+    description: 'Forte spinta azionaria con un 20% obbligazionario/monetario per smorzare i cali.',
+    targets: {
+      Azionario: 80,
+      'Oro & ETC': 0,
+      Crypto: 0,
+      'Obbligazioni & Monetario': 20,
+      Liquidità: 0,
+    },
+  },
+  {
     id: 'core_satellite',
     name: 'Core-Satellite Crescita',
     author: 'Crescita Long-Term',
     badge: 'Dinamico',
-    horizon: '10+ anni',
+    horizon: '8–15+ anni',
     risk: 'dinamico',
-    description: 'Forte motore azionario globale con oro difensivo e una piccola quota satellite crypto.',
+    description: 'Motore azionario globale con 10% oro difensivo e una piccola quota satellite crypto.',
     targets: {
       Azionario: 75,
       'Oro & ETC': 10,
       Crypto: 5,
       'Obbligazioni & Monetario': 10,
+      Liquidità: 0,
+    },
+  },
+  {
+    id: 'modern_multi_asset',
+    name: 'Multi-Asset Moderno',
+    author: 'Diversificato + Oro/BTC',
+    badge: 'Bilanciato',
+    horizon: '6–12 anni',
+    risk: 'bilanciato',
+    description: 'Equilibrio moderno tra azioni globali (55%), oro fisico (15%), crypto (5%) e monetario/bond (25%).',
+    targets: {
+      Azionario: 55,
+      'Oro & ETC': 15,
+      Crypto: 5,
+      'Obbligazioni & Monetario': 25,
       Liquidità: 0,
     },
   },
@@ -50,7 +98,7 @@ export const ALLOCATION_PRESETS: AllocationPreset[] = [
     badge: 'Bilanciato',
     horizon: '7–15 anni',
     risk: 'bilanciato',
-    description: 'Lo standard istituzionale: 60% crescita azionaria e 40% stabilità obbligazionaria/monetaria.',
+    description: 'Lo standard istituzionale essenziale: 60% crescita azionaria e 40% stabilità obbligazionaria/monetaria.',
     targets: {
       Azionario: 60,
       'Oro & ETC': 0,
@@ -116,12 +164,117 @@ export const ALLOCATION_PRESETS: AllocationPreset[] = [
     risk: 'prudente',
     description: 'Protezione del capitale con forte quota monetaria (es. XEON) e liquidità pronta all’uso.',
     targets: {
-      Azionario: 25,
+      Azionario: 20,
       'Oro & ETC': 5,
       Crypto: 0,
-      'Obbligazioni & Monetario': 45,
+      'Obbligazioni & Monetario': 50,
       Liquidità: 25,
     },
+  },
+];
+
+export type StrategyStyle = 'simple' | 'gold' | 'crypto' | 'defensive';
+
+export interface JustEtfRecommendation {
+  isin: string;
+  ticker: string;
+  name: string;
+  macroClass: 'Azionario' | 'Oro & ETC' | 'Obbligazioni & Monetario' | 'Crypto';
+  ter: string;
+  role: string;
+  why: string;
+  justEtfUrl: string;
+  matchKeywords: string[];
+}
+
+export const JUSTETF_CATALOG: JustEtfRecommendation[] = [
+  {
+    isin: 'IE00B4L5Y981',
+    ticker: 'IWDA / SWDA',
+    name: 'iShares Core MSCI World UCITS ETF',
+    macroClass: 'Azionario',
+    ter: '0,20%',
+    role: 'Core Sviluppati',
+    why: 'Il riferimento europeo sui mercati sviluppati (1.400+ aziende, accumulazione, massima liquidità).',
+    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=IE00B4L5Y981',
+    matchKeywords: ['IWDA', 'SWDA', 'MSCI WORLD'],
+  },
+  {
+    isin: 'IE00BKM4GZ66',
+    ticker: 'EIMI',
+    name: 'iShares Core MSCI EM IMI UCITS ETF',
+    macroClass: 'Azionario',
+    ter: '0,18%',
+    role: 'Emergenti',
+    why: 'Completa IWDA coprendo i mercati emergenti (Cina, India, Taiwan, Brasile) a costo ridotto.',
+    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=IE00BKM4GZ66',
+    matchKeywords: ['EIMI', 'EMI IMI', 'EM IMI'],
+  },
+  {
+    isin: 'IE00BK5BQT80',
+    ticker: 'VWCE',
+    name: 'Vanguard FTSE All-World UCITS ETF',
+    macroClass: 'Azionario',
+    ter: '0,22%',
+    role: 'All-in-One Globale',
+    why: 'Alternativa a singolo ETF che unisce già sviluppati + emergenti in un solo strumento.',
+    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=IE00BK5BQT80',
+    matchKeywords: ['VWCE', 'ALL-WORLD'],
+  },
+  {
+    isin: 'IE00B4ND3602',
+    ticker: 'SGLN / PPFB',
+    name: 'iShares Physical Gold ETC',
+    macroClass: 'Oro & ETC',
+    ter: '0,12%',
+    role: 'Oro Fisico Core',
+    why: 'Tra gli ETC sull’oro fisico più economici e liquidi in Europa (utile anche per compensare minusvalenze).',
+    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=IE00B4ND3602',
+    matchKeywords: ['SGLN', 'PHYSICAL GOLD', 'PPFB'],
+  },
+  {
+    isin: 'JE00B8DFY052',
+    ticker: 'GBSE',
+    name: 'WisdomTree Physical Gold EUR Hedged',
+    macroClass: 'Oro & ETC',
+    ter: '0,25%',
+    role: 'Oro Coperto EUR',
+    why: 'Espone all’oro eliminando il rischio cambio EUR/USD; ideale per chi vuole stabilità in euro.',
+    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=JE00B8DFY052',
+    matchKeywords: ['GBSE', 'WISDOMTREE GOLD'],
+  },
+  {
+    isin: 'LU0290358497',
+    ticker: 'XEON',
+    name: 'Xtrackers II EUR Overnight Rate Swap',
+    macroClass: 'Obbligazioni & Monetario',
+    ter: '0,10%',
+    role: 'Monetario / Fondo Casa',
+    why: 'Replica il tasso €STR con volatilità quasi nulla e tassazione agevolata (~13% white-list): perfetto per Fondo Casa.',
+    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=LU0290358497',
+    matchKeywords: ['XEON', 'OVERNIGHT'],
+  },
+  {
+    isin: 'IE00BDBRDM35',
+    ticker: 'AGGH / EUNA',
+    name: 'iShares Core Global Aggregate Bond EUR Hdg',
+    macroClass: 'Obbligazioni & Monetario',
+    ter: '0,10%',
+    role: 'Obbligazionario Globale',
+    why: 'Ampia diversificazione obbligazionaria globale coperta in euro per portafogli 60/40 o All Weather.',
+    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=IE00BDBRDM35',
+    matchKeywords: ['AGGH', 'EUNA', 'AGGREGATE BOND'],
+  },
+  {
+    isin: 'GB00BLD4ZL17',
+    ticker: 'BITC / BTC',
+    name: 'CoinShares Physical Bitcoin ETP (o BTC Spot)',
+    macroClass: 'Crypto',
+    ter: '0,25%',
+    role: 'Satellite Crypto',
+    why: 'Esposizione regolamentata a Bitcoin (o detenzione diretta BTC) per quote satellite 2–5%.',
+    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=GB00BLD4ZL17',
+    matchKeywords: ['BITCOIN', 'BTC', 'BITC'],
   },
 ];
 
@@ -391,6 +544,7 @@ export function generateDynamicAdvice(params: {
   objectiveLabel: string;
   riskProfile: RiskProfile;
   horizonYears: number;
+  stylePreference?: StrategyStyle;
   scope: AllocationScope;
   totalNetWorth: number;
   totalLiquidity: number;
@@ -410,6 +564,7 @@ export function generateDynamicAdvice(params: {
     objectiveLabel,
     riskProfile,
     horizonYears,
+    stylePreference = 'gold',
     scope,
     totalNetWorth,
     totalLiquidity,
@@ -428,12 +583,34 @@ export function generateDynamicAdvice(params: {
     : 'long_term';
 
   let recommendedPresetId = 'core_satellite';
-  if (isHouseObjective || horizonYears <= 4) {
+  if (isHouseObjective || horizonYears <= 3) {
     recommendedPresetId = 'house_defensive';
   } else if (riskProfile === 'prudente') {
-    recommendedPresetId = 'all_weather';
-  } else if (riskProfile === 'bilanciato' || isTotalObjective) {
-    recommendedPresetId = horizonYears >= 8 ? 'classic_60_40' : 'golden_butterfly';
+    recommendedPresetId =
+      stylePreference === 'defensive' || horizonYears <= 5 ? 'permanent' : 'all_weather';
+  } else if (riskProfile === 'bilanciato') {
+    if (stylePreference === 'crypto') {
+      recommendedPresetId = 'modern_multi_asset';
+    } else if (stylePreference === 'gold') {
+      recommendedPresetId = 'golden_butterfly';
+    } else if (stylePreference === 'defensive') {
+      recommendedPresetId = 'all_weather';
+    } else {
+      recommendedPresetId = 'classic_60_40';
+    }
+  } else {
+    // Dinamico
+    if (stylePreference === 'crypto') {
+      recommendedPresetId = 'core_satellite';
+    } else if (stylePreference === 'simple' && horizonYears >= 12) {
+      recommendedPresetId = 'all_equity_world';
+    } else if (stylePreference === 'simple') {
+      recommendedPresetId = 'lifestrategy_80_20';
+    } else if (stylePreference === 'defensive') {
+      recommendedPresetId = 'modern_multi_asset';
+    } else {
+      recommendedPresetId = horizonYears >= 12 ? 'core_satellite' : 'lifestrategy_80_20';
+    }
   }
 
   const recPreset =

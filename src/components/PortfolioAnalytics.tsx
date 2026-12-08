@@ -39,7 +39,9 @@ import {
   buildAntigravityBriefing,
   estimateStrategyMetrics,
   generateDynamicAdvice,
+  JUSTETF_CATALOG,
   METRICS_GLOSSARY,
+  type StrategyStyle,
 } from '../lib/portfolioAdvisor';
 import { LiquidSelect } from './LiquidSelect';
 import type {
@@ -162,6 +164,7 @@ export function PortfolioAnalytics() {
   const [scope, setScope] = useState<AllocationScope>(initialScope);
   const [objective, setObjective] = useState<InvestorObjective>(initialObjective);
   const [riskProfile, setRiskProfile] = useState<RiskProfile>(savedCfg?.riskProfile ?? 'bilanciato');
+  const [stylePreference, setStylePreference] = useState<StrategyStyle>('gold');
   const [horizonInput, setHorizonInput] = useState<string>(String(savedCfg?.horizonYears ?? 10));
   const horizonYears = useMemo(() => {
     const parsed = parseInt(horizonInput, 10);
@@ -195,11 +198,10 @@ export function PortfolioAnalytics() {
   const [geminiKey, setGeminiKey] = useState<string>(
     () => localStorage.getItem('nw-gemini-key') ?? '',
   );
-  const [geminiModel, setGeminiModel] = useState<'gemini-2.5-flash' | 'gemini-2.5-pro'>(() =>
-    localStorage.getItem('nw-gemini-model') === 'gemini-2.5-pro'
-      ? 'gemini-2.5-pro'
-      : 'gemini-2.5-flash',
+  const [geminiTier, setGeminiTier] = useState<'fast' | 'pro'>(() =>
+    localStorage.getItem('nw-gemini-tier') === 'pro' ? 'pro' : 'fast',
   );
+  const [lastUsedModel, setLastUsedModel] = useState<string | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   const defaultPacMonthly = useMemo(
@@ -426,6 +428,7 @@ export function PortfolioAnalytics() {
           scope === 'house' ? 'Fondo Casa' : scope === 'long_term' ? 'Long-Term' : 'Totale',
         riskProfile,
         horizonYears,
+        stylePreference,
         scope,
         totalNetWorth,
         totalLiquidity,
@@ -437,6 +440,7 @@ export function PortfolioAnalytics() {
     [
       riskProfile,
       horizonYears,
+      stylePreference,
       scope,
       totalNetWorth,
       totalLiquidity,
@@ -446,6 +450,22 @@ export function PortfolioAnalytics() {
       depositEur,
     ],
   );
+
+  // Match curated JustETF recommendations against user's active positions
+  const etfAdviceRows = useMemo(() => {
+    return JUSTETF_CATALOG.map((etf) => {
+      const ownedPos = activePositions.find((p) => {
+        const hay = `${p.asset.name} ${p.asset.ticker_yahoo}`.toUpperCase();
+        return etf.matchKeywords.some((kw) => hay.includes(kw.toUpperCase()));
+      });
+      const classTargetPct = Number(macroTargets[etf.macroClass] ?? 0);
+      return {
+        ...etf,
+        ownedPos: ownedPos ?? null,
+        classTargetPct,
+      };
+    });
+  }, [activePositions, macroTargets]);
 
   const updateTarget = (id: string, val: string) => {
     const num = Math.max(0, Math.min(100, parseFloat(val.replace(',', '.')) || 0));
@@ -638,8 +658,9 @@ export function PortfolioAnalytics() {
         message: text,
         contextSummary: liveBriefing,
         userApiKey: geminiKey.trim() || undefined,
-        model: geminiModel,
+        tier: geminiTier,
       });
+      if (res.usedModel) setLastUsedModel(res.usedModel);
       setChatMessages((prev) => [
         ...prev,
         {
@@ -1083,12 +1104,44 @@ export function PortfolioAnalytics() {
           </div>
         )}
 
-        {/* Integrated Strategy Builder Bar (replaces old standalone Piano Dinamico card) */}
-        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3.5 space-y-3">
+        {/* Dedicated Highlighted Custom Strategy Configurator */}
+        <div className="my-3 rounded-2xl border-2 border-purple-500/35 bg-gradient-to-br from-purple-500/[0.09] via-white/[0.02] to-transparent p-4 sm:p-5 space-y-4 shadow-lg shadow-purple-950/20">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-purple-400/15">
+            <div className="flex items-center gap-2.5">
+              <div className="h-8 w-8 rounded-xl bg-purple-500/20 border border-purple-400/35 text-purple-200 flex items-center justify-center shrink-0">
+                <Compass className="h-4 w-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs sm:text-sm font-bold text-white">
+                    Configuratore Strategia Personalizzata
+                  </span>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30">
+                    Su Misura
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-400">
+                  Scegli rischio, stile e orizzonte per generare pesi ideali dedicati a{' '}
+                  <strong className="text-zinc-200">
+                    {scope === 'house' ? 'Fondo Casa' : scope === 'long_term' ? 'Long-Term' : 'Totale'}
+                  </strong>
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={applyDynamicStrategy}
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-xl text-xs font-semibold bg-purple-500 hover:bg-purple-400 text-white transition cursor-pointer shrink-0 shadow-md shadow-purple-950/40"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Applica Pesi Ideali ({scope === 'house' ? 'Casa' : scope === 'long_term' ? 'Long-Term' : 'Totale'})
+            </button>
+          </div>
+
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-zinc-400">Rischio:</span>
+                <span className="text-[11px] font-medium text-zinc-300">Rischio:</span>
                 <div className="lg-segmented">
                   {(
                     [
@@ -1112,7 +1165,34 @@ export function PortfolioAnalytics() {
               </div>
 
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-zinc-400">Orizzonte:</span>
+                <span className="text-[11px] font-medium text-zinc-300">Stile:</span>
+                <div className="lg-segmented">
+                  {(
+                    [
+                      { id: 'simple', label: 'Semplice' },
+                      { id: 'gold', label: '+ Oro' },
+                      { id: 'crypto', label: '+ Crypto' },
+                      { id: 'defensive', label: 'Difensivo' },
+                    ] as const
+                  ).map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setStylePreference(st.id)}
+                      className={`lg-segmented-btn !py-1 !px-2.5 !text-[11px] ${
+                        stylePreference === st.id
+                          ? '!bg-purple-500/25 !text-purple-100 !border-purple-400/40'
+                          : ''
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-medium text-zinc-300">Orizzonte:</span>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -1132,42 +1212,33 @@ export function PortfolioAnalytics() {
                   placeholder="10"
                   className="lg-input w-14 h-8 px-2 text-xs text-center lg-num"
                 />
-                <span className="text-[11px] text-zinc-500">anni</span>
-              </div>
-
-              <div className="flex items-center gap-2 text-[11px] text-zinc-400 border-l border-white/[0.08] pl-3">
-                <span>
-                  Atteso:{' '}
-                  <strong className="text-[#30D158] lg-num">
-                    ~{strategyMetrics.expectedReturnPct.toFixed(1)}%/anno
-                  </strong>
-                </span>
-                <span>•</span>
-                <span>
-                  Volatilità: <strong className="text-zinc-200">{strategyMetrics.volatilityLabel}</strong>
-                </span>
+                <span className="text-[11px] text-zinc-400">anni</span>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={applyDynamicStrategy}
-              className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-xl text-xs font-semibold bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/35 text-purple-200 transition cursor-pointer shrink-0"
-            >
-              <Compass className="h-3.5 w-3.5" />
-              Genera Pesi Ideali ({scope === 'house' ? 'Casa' : scope === 'long_term' ? 'Long-Term' : 'Totale'})
-            </button>
+            <div className="flex items-center gap-2.5 text-xs text-zinc-300 bg-black/30 border border-white/[0.08] rounded-xl px-3 py-1.5 shrink-0">
+              <span>
+                Atteso:{' '}
+                <strong className="text-[#30D158] lg-num">
+                  ~{strategyMetrics.expectedReturnPct.toFixed(1)}%/anno
+                </strong>
+              </span>
+              <span className="text-zinc-600">•</span>
+              <span>
+                Volatilità: <strong className="text-white">{strategyMetrics.volatilityLabel}</strong>
+              </span>
+            </div>
           </div>
 
           {activeStrategyLabel && (
-            <div className="rounded-xl border border-[#30D158]/25 bg-[#30D158]/[0.07] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="rounded-xl border border-[#30D158]/30 bg-[#30D158]/[0.08] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[#30D158]">
                   <Check className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">Strategia attiva: {activeStrategyLabel}</span>
                 </div>
                 {depositEur > 0 && (
-                  <div className="text-[11px] text-zinc-300">
+                  <div className="text-[11px] text-zinc-200">
                     {rebalancePlan.some((r) => r.suggestedDepositEur >= 1)
                       ? `Piano del mese (${formatEur(depositEur, 0)}): ${rebalancePlan
                           .filter((r) => r.suggestedDepositEur >= 1)
@@ -1330,6 +1401,99 @@ export function PortfolioAnalytics() {
         </div>
       </div>
 
+      {/* 2b. Analisi & Consigli ETF UCITS (con collegamenti diretti JustETF) */}
+      <div className="lg-card p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-white flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-sky-400" />
+              Analisi &amp; Consigli ETF Migliori (JustETF)
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Verifica se hai già in portafoglio i migliori ETF UCITS per la tua strategia o scopri le alternative su JustETF
+            </p>
+          </div>
+          <a
+            href="https://www.justetf.com/it/search.html?search=ETFS"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-xl text-xs font-semibold bg-sky-500/12 border border-sky-500/30 text-sky-300 hover:bg-sky-500/20 transition shrink-0"
+          >
+            Esplora su JustETF
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {etfAdviceRows.map((etf) => {
+            const isOwned = Boolean(etf.ownedPos);
+            const isNeeded = !isOwned && etf.classTargetPct > 0;
+            return (
+              <div
+                key={etf.isin}
+                className={`rounded-2xl border p-3.5 space-y-2 transition ${
+                  isOwned
+                    ? 'border-[#30D158]/30 bg-[#30D158]/[0.05]'
+                    : isNeeded
+                    ? 'border-sky-500/25 bg-sky-500/[0.04]'
+                    : 'border-white/[0.07] bg-white/[0.02]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-semibold text-white text-xs sm:text-sm">
+                        {etf.ticker}
+                      </span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-300">
+                        {etf.macroClass}
+                      </span>
+                      <span className="text-[10px] lg-num text-zinc-400">TER {etf.ter}</span>
+                    </div>
+                    <div className="text-xs text-zinc-300 truncate mt-0.5">{etf.name}</div>
+                  </div>
+                  {isOwned ? (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#30D158]/20 text-[#30D158] border border-[#30D158]/35 shrink-0">
+                      ✓ Già tuo (Ottimo)
+                    </span>
+                  ) : isNeeded ? (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/35 shrink-0">
+                      Consigliato ({etf.classTargetPct}%)
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 shrink-0">
+                      {etf.role}
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-zinc-400 leading-relaxed">{etf.why}</p>
+
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06] text-[11px]">
+                  <span className="font-mono text-zinc-500">
+                    ISIN: {etf.isin}
+                    {etf.ownedPos && (
+                      <span className="ml-2 text-[#30D158] font-sans font-semibold privacy-blur">
+                        • {formatEur(etf.ownedPos.marketValueEur, 0)}
+                      </span>
+                    )}
+                  </span>
+                  <a
+                    href={etf.justEtfUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-medium shrink-0"
+                  >
+                    Scheda JustETF
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* 3. Full-Width AI Portfolio Coach + Google AI Pro/Ultra Credits Setup */}
       <div className="lg-card p-5 flex flex-col justify-between gap-4 min-h-[420px]">
         <div className="space-y-3">
@@ -1340,7 +1504,8 @@ export function PortfolioAnalytics() {
                 AI Portfolio Coach &amp; Ponte Antigravity
               </h2>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Legge in tempo reale portafoglio, XIRR e obiettivi • Usa i crediti del tuo piano Google AI Pro / Ultra
+                Legge in tempo reale portafoglio, XIRR e obiettivi • Rilevamento automatico del miglior modello Gemini attivo
+                {lastUsedModel ? ` (${lastUsedModel})` : ''}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1348,30 +1513,30 @@ export function PortfolioAnalytics() {
                 <button
                   type="button"
                   onClick={() => {
-                    setGeminiModel('gemini-2.5-flash');
-                    localStorage.setItem('nw-gemini-model', 'gemini-2.5-flash');
+                    setGeminiTier('fast');
+                    localStorage.setItem('nw-gemini-tier', 'fast');
                   }}
                   className={`lg-segmented-btn !py-1 !px-2.5 !text-[11px] ${
-                    geminiModel === 'gemini-2.5-flash'
+                    geminiTier === 'fast'
                       ? '!bg-[#30D158]/20 !text-[#30D158] !border-[#30D158]/35'
                       : ''
                   }`}
                 >
-                  2.5 Flash
+                  Veloce (Flash)
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setGeminiModel('gemini-2.5-pro');
-                    localStorage.setItem('nw-gemini-model', 'gemini-2.5-pro');
+                    setGeminiTier('pro');
+                    localStorage.setItem('nw-gemini-tier', 'pro');
                   }}
                   className={`lg-segmented-btn !py-1 !px-2.5 !text-[11px] ${
-                    geminiModel === 'gemini-2.5-pro'
+                    geminiTier === 'pro'
                       ? '!bg-purple-500/20 !text-purple-200 !border-purple-400/35'
                       : ''
                   }`}
                 >
-                  2.5 Pro
+                  Avanzato (Pro)
                 </button>
               </div>
               <button
@@ -1503,7 +1668,7 @@ export function PortfolioAnalytics() {
           {sendingChat && (
             <div className="flex justify-start">
               <div className="lg-card-nested rounded-2xl px-3.5 py-2.5 text-xs text-zinc-400 animate-pulse">
-                Analisi del portafoglio con {geminiModel === 'gemini-2.5-pro' ? 'Gemini 2.5 Pro' : 'Gemini 2.5 Flash'}...
+                Analisi del portafoglio con {geminiTier === 'pro' ? 'Gemini Pro (auto)' : 'Gemini Flash (auto)'}...
               </div>
             </div>
           )}
