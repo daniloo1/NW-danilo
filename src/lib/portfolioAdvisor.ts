@@ -16,6 +16,8 @@ import type {
   BankAccount,
   Category,
   ComputedPosition,
+  ConfiguratorMode,
+  DiversifierOption,
   Expense,
   IncomeEntry,
   InvestorObjective,
@@ -98,6 +100,24 @@ export const ALLOCATION_PRESETS: AllocationPreset[] = [
     },
   },
   {
+    id: 'buffett_90_10',
+    name: 'Buffett 90/10',
+    author: 'Warren Buffett',
+    badge: 'Dinamico',
+    horizon: '12+ anni',
+    risk: 'dinamico',
+    description: 'Massima semplicità: 90% Azionario globale low-cost e 10% Monetario/Titoli brevi come cuscinetto.',
+    targets: {
+      Azionario: 90,
+      'Titoli di Stato & BTP': 0,
+      Monetario: 10,
+      'Oro & ETC': 0,
+      'Immobiliare (REIT)': 0,
+      Crypto: 0,
+      Liquidità: 0,
+    },
+  },
+  {
     id: 'lifestrategy_80_20',
     name: '80/20 Growth',
     author: 'Vanguard LifeStrategy',
@@ -134,20 +154,20 @@ export const ALLOCATION_PRESETS: AllocationPreset[] = [
     },
   },
   {
-    id: 'modern_multi_asset',
-    name: 'Multi-Asset + REIT',
-    author: 'Diversificato Globale',
+    id: 'core_4_ferri',
+    name: 'Core-4 Global',
+    author: 'Rick Ferri',
     badge: 'Bilanciato',
-    horizon: '7–12 anni',
+    horizon: '8–15 anni',
     risk: 'bilanciato',
-    description: 'Azioni globali (50%), Titoli di Stato & BTP (20%), Oro (15%), Immobiliare REIT (10%) e Crypto (5%).',
+    description: 'Alternativa moderna al 60/40: 60% Azioni globali, 20% Titoli di Stato & BTP, 20% Immobiliare REIT.',
     targets: {
-      Azionario: 50,
+      Azionario: 60,
       'Titoli di Stato & BTP': 20,
       Monetario: 0,
-      'Oro & ETC': 15,
-      'Immobiliare (REIT)': 10,
-      Crypto: 5,
+      'Oro & ETC': 0,
+      'Immobiliare (REIT)': 20,
+      Crypto: 0,
       Liquidità: 0,
     },
   },
@@ -170,6 +190,78 @@ export const ALLOCATION_PRESETS: AllocationPreset[] = [
     },
   },
   {
+    id: 'yale_swensen',
+    name: 'Yale Endowment',
+    author: 'David Swensen',
+    badge: 'Bilanciato',
+    horizon: '10+ anni',
+    risk: 'bilanciato',
+    description: 'Il celebre modello istituzionale Yale: 55% Azionario globale, 30% Titoli di Stato/BTP e 15% REIT.',
+    targets: {
+      Azionario: 55,
+      'Titoli di Stato & BTP': 30,
+      Monetario: 0,
+      'Oro & ETC': 0,
+      'Immobiliare (REIT)': 15,
+      Crypto: 0,
+      Liquidità: 0,
+    },
+  },
+  {
+    id: 'pinwheel',
+    name: 'Pinwheel Portfolio',
+    author: 'Tyler (Portfolio Charts)',
+    badge: 'Bilanciato',
+    horizon: '7–15 anni',
+    risk: 'bilanciato',
+    description: 'Tra i migliori rapporti crescita/drawdown: 50% Azioni, 15% BTP, 10% Monetario, 15% REIT e 10% Oro.',
+    targets: {
+      Azionario: 50,
+      'Titoli di Stato & BTP': 15,
+      Monetario: 10,
+      'Oro & ETC': 10,
+      'Immobiliare (REIT)': 15,
+      Crypto: 0,
+      Liquidità: 0,
+    },
+  },
+  {
+    id: 'modern_multi_asset',
+    name: 'Multi-Asset + REIT',
+    author: 'Diversificato Globale',
+    badge: 'Bilanciato',
+    horizon: '7–12 anni',
+    risk: 'bilanciato',
+    description: 'Azioni globali (50%), Titoli di Stato & BTP (20%), Oro (15%), Immobiliare REIT (10%) e Crypto (5%).',
+    targets: {
+      Azionario: 50,
+      'Titoli di Stato & BTP': 20,
+      Monetario: 0,
+      'Oro & ETC': 15,
+      'Immobiliare (REIT)': 10,
+      Crypto: 5,
+      Liquidità: 0,
+    },
+  },
+  {
+    id: 'ivy_faber',
+    name: 'Ivy Portfolio',
+    author: 'Meb Faber',
+    badge: 'Bilanciato',
+    horizon: '7–15 anni',
+    risk: 'bilanciato',
+    description: 'Replica dei fondi universitari Ivy League: 40% Azioni, 20% BTP, 20% Oro/Materie Prime e 20% REIT.',
+    targets: {
+      Azionario: 40,
+      'Titoli di Stato & BTP': 20,
+      Monetario: 0,
+      'Oro & ETC': 20,
+      'Immobiliare (REIT)': 20,
+      Crypto: 0,
+      Liquidità: 0,
+    },
+  },
+  {
     id: 'golden_butterfly',
     name: 'Golden Butterfly',
     author: 'Tyler (Portfolio Charts)',
@@ -185,6 +277,24 @@ export const ALLOCATION_PRESETS: AllocationPreset[] = [
       'Immobiliare (REIT)': 0,
       Crypto: 0,
       Liquidità: 0,
+    },
+  },
+  {
+    id: 'four_pillars_it',
+    name: '4 Pilastri Italia',
+    author: 'Scuola IT / Coletti',
+    badge: 'Difensivo',
+    horizon: '3–10 anni',
+    risk: 'bilanciato',
+    description: 'Ottimizzato per l’Italia (12,5% su Titoli di Stato): Liquidità 10%, Monetario 15%, BTP 30%, Azionario 45%.',
+    targets: {
+      Azionario: 45,
+      'Titoli di Stato & BTP': 30,
+      Monetario: 15,
+      'Oro & ETC': 0,
+      'Immobiliare (REIT)': 0,
+      Crypto: 0,
+      Liquidità: 10,
     },
   },
   {
@@ -258,6 +368,50 @@ export const ALLOCATION_PRESETS: AllocationPreset[] = [
       Crypto: 0,
       Liquidità: 25,
     },
+  },
+];
+
+export interface InvestorArchetype {
+  id: string;
+  name: string;
+  subtitle: string;
+  risk: RiskProfile;
+  horizonYears: number;
+  diversifiers: DiversifierOption[];
+}
+
+export const INVESTOR_ARCHETYPES: InvestorArchetype[] = [
+  {
+    id: 'boglehead_fire',
+    name: 'Boglehead / FIRE',
+    subtitle: '1–2 ETF globali, semplicità massima',
+    risk: 'dinamico',
+    horizonYears: 15,
+    diversifiers: [],
+  },
+  {
+    id: 'four_pillars_it',
+    name: '4 Pilastri Italia',
+    subtitle: 'Monetario + BTP 12,5% + Azionario',
+    risk: 'bilanciato',
+    horizonYears: 8,
+    diversifiers: ['btp_focus'],
+  },
+  {
+    id: 'multi_asset_defender',
+    name: 'Multi-Asset Difensore',
+    subtitle: 'Oro + REIT + BTP anti-inflazione',
+    risk: 'bilanciato',
+    horizonYears: 10,
+    diversifiers: ['gold', 'reit'],
+  },
+  {
+    id: 'core_satellite',
+    name: 'Core-Satellite Crescita',
+    subtitle: 'ETF globali + Oro + quota Crypto',
+    risk: 'dinamico',
+    horizonYears: 12,
+    diversifiers: ['gold', 'crypto'],
   },
 ];
 
@@ -541,7 +695,40 @@ export const DEFAULT_INVESTOR_PROFILE: InvestorProfile = {
   emergencyMonthsTarget: 6,
   maxDrawdownComfort: 20,
   debtBurden: 'nessuno',
+  familyStatus: 'single',
+  housingStatus: 'renting',
+  hasPensionFund: false,
+  experienceLevel: 'intermediate',
 };
+
+export interface AllocationFactorDelta {
+  id: string;
+  label: string;
+  deltaEquity: number;
+  detail: string;
+}
+
+export function computeRecommendedEmergencyMonths(profile: InvestorProfile): number {
+  let months = 6;
+  if (profile.incomeStability === 'fisso') months -= 1;
+  else if (profile.incomeStability === 'misto') months += 1;
+  else if (profile.incomeStability === 'variabile') months += 4;
+
+  if (profile.debtBurden === 'gestibile') months += 1;
+  else if (profile.debtBurden === 'alto') months += 3;
+
+  if (profile.familyStatus === 'couple_dual') months -= 1;
+  else if (profile.familyStatus === 'family_dependents') months += 2;
+
+  return Math.max(3, Math.min(12, months));
+}
+
+export function styleToDiversifiers(style?: StrategyStyle): DiversifierOption[] {
+  if (style === 'gold') return ['gold'];
+  if (style === 'crypto') return ['gold', 'crypto'];
+  if (style === 'defensive') return ['gold', 'btp_focus'];
+  return [];
+}
 
 const CORE_ETF_KEYWORDS = [
   'IWDA',
@@ -573,24 +760,32 @@ export function isCoreDiversifiedAsset(asset: Asset): boolean {
 }
 
 /**
- * Motore di allocazione basato sui parametri reali di consulenza finanziaria (Vanguard VLCM / CFA):
- * - Capitale Umano (Età + Stabilità del reddito)
- * - Capacità di Rischio (Orizzonte + Debiti/Impegni fissi + Copertura Fondo Emergenza)
- * - Tolleranza Psicologica (Max Drawdown sopportabile: si applica sempre il minore tra Capacità e Tolleranza!)
- * Ogni modifica ai parametri del profilo aggiorna subito le percentuali consigliate.
+ * Motore di allocazione reattivo basato sulle statistiche europee (BCE HFCS, ESMA MiFID II,
+ * Eurostat DSTI, Banca d'Italia SHIW & Vanguard VLCM):
+ * - Il Rischio scelto (Prudente / Bilanciato / Dinamico) è SEMPRE il baricentro attivo (mai sovrascritto).
+ * - In Modalità Semplice: Rischio + Orizzonte + Classi Extra componibili (Oro, REIT, Crypto, Focus BTP).
+ * - In Modalità Avanzata: aggiunge tutti i driver del profilo europeo (Età, Stabilità Reddito, Debiti DSTI,
+ *   Situazione Familiare, Situazione Abitativa, Fondo Pensione, Esperienza, Calo Max, Saving Rate reale,
+ *   copertura Emergenza) senza schiacciamento, così ogni modifica sposta concretamente e visibilmente i pesi.
  */
 export function computeProfileDrivenAllocation(params: {
   profile: InvestorProfile;
   scope: AllocationScope;
   scopeLabel: string;
   horizonYears: number;
-  stylePreference: StrategyStyle;
+  riskProfile?: RiskProfile;
+  configuratorMode?: ConfiguratorMode;
+  enabledDiversifiers?: DiversifierOption[];
+  stylePreference?: StrategyStyle;
   includeLiquidity: boolean;
   emergencyMonthsCovered: number;
+  realSavingRatePct?: number | null;
 }): {
   targets: Record<string, number>;
   recommendedRisk: RiskProfile;
   effectiveEquityCap: number;
+  recommendedEmergencyMonths: number;
+  factorBreakdown: AllocationFactorDelta[];
   strategyName: string;
   rationale: string;
 } {
@@ -599,103 +794,326 @@ export function computeProfileDrivenAllocation(params: {
     scope,
     scopeLabel,
     horizonYears,
+    riskProfile = 'bilanciato',
+    configuratorMode = 'advanced',
     stylePreference,
     includeLiquidity,
     emergencyMonthsCovered,
+    realSavingRatePct = null,
   } = params;
 
-  const isShortGoal = scope === 'house' || horizonYears <= 3;
+  const diversifiers: DiversifierOption[] =
+    params.enabledDiversifiers !== undefined
+      ? params.enabledDiversifiers
+      : styleToDiversifiers(stylePreference);
 
-  // 1. Human Capital & Age glide-path
-  const ageEquityCapacity = Math.max(20, Math.min(92, 112 - profile.age));
+  const isShortGoal = scope === 'house' || horizonYears <= 2;
+  const recommendedEmergencyMonths = computeRecommendedEmergencyMonths(profile);
+  const factors: AllocationFactorDelta[] = [];
 
-  // 2. Horizon objective cap
-  const horizonCap =
+  // 1. Base equity from user's selected Risk Profile (NEVER overridden)
+  const riskBase = riskProfile === 'prudente' ? 30 : riskProfile === 'dinamico' ? 80 : 55;
+  factors.push({
+    id: 'risk',
+    label:
+      riskProfile === 'prudente'
+        ? 'Prudente'
+        : riskProfile === 'dinamico'
+        ? 'Dinamico'
+        : 'Bilanciato',
+    deltaEquity: riskBase,
+    detail: `Base rischio ${riskProfile}`,
+  });
+
+  let equityScore = riskBase;
+  let monetaryShareBoost = 0;
+
+  // 2. Horizon objective modulation (Banca d'Italia / CONSOB)
+  const horizonDelta =
     horizonYears <= 2
-      ? 0
+      ? -45
       : horizonYears <= 4
-      ? 20
-      : horizonYears <= 6
-      ? 45
-      : horizonYears <= 9
-      ? 65
-      : horizonYears <= 14
-      ? 85
-      : 100;
+      ? -25
+      : horizonYears <= 7
+      ? -10
+      : horizonYears <= 12
+      ? 0
+      : 8;
+  if (horizonDelta !== 0) {
+    equityScore += horizonDelta;
+    factors.push({
+      id: 'horizon',
+      label: `Orizzonte ${horizonYears}a`,
+      deltaEquity: horizonDelta,
+      detail: horizonYears <= 4 ? 'Orizzonte breve: priorità protezione capitale' : 'Orizzonte lungo: maggiore capacità di recupero',
+    });
+  }
 
-  // 3. Income stability (bond-like vs equity-like human capital)
-  const incomeAdj =
-    profile.incomeStability === 'fisso' ? 6 : profile.incomeStability === 'variabile' ? -12 : 0;
-
-  // 4. Debt / fixed commitments capacity adjustment
-  const debtAdj =
-    profile.debtBurden === 'alto' ? -12 : profile.debtBurden === 'nessuno' ? 4 : 0;
-
-  // 5. Psychological drawdown tolerance cap (strictly lower of capacity vs tolerance)
-  const drawdownCap =
-    profile.maxDrawdownComfort <= 10 ? 30 : profile.maxDrawdownComfort <= 20 ? 60 : 95;
-
-  const rawCapacityEquity = Math.max(
-    0,
-    Math.min(100, Math.min(ageEquityCapacity, horizonCap) + incomeAdj + debtAdj),
-  );
-  let targetEquity = isShortGoal ? Math.min(rawCapacityEquity, 15) : Math.min(rawCapacityEquity, drawdownCap);
-
-  // Emergency fund deficit guard when looking at total wealth
   const emergencyDeficit =
     scope === 'total' && emergencyMonthsCovered < profile.emergencyMonthsTarget;
-  if (emergencyDeficit) {
-    targetEquity = Math.max(0, targetEquity - 15);
+
+  // 3. Full European Statistical Model (active in Advanced Mode)
+  if (configuratorMode === 'advanced') {
+    // 3a. Age Lifecycle Glide Path (Vanguard VLCM)
+    const ageDelta =
+      profile.age <= 30
+        ? Math.min(6, Math.round((30 - profile.age) * 0.4) + 3)
+        : -Math.min(35, Math.round((profile.age - 30) * 0.65));
+    if (ageDelta !== 0) {
+      equityScore += ageDelta;
+      factors.push({
+        id: 'age',
+        label: `Età ${profile.age}a`,
+        deltaEquity: ageDelta,
+        detail: ageDelta > 0 ? 'Alto capitale umano futuro (VLCM)' : 'Glide-path progressivo verso obbligazioni',
+      });
+    }
+
+    // 3b. Income Stability (BCE HFCS — Human Capital volatility)
+    const incomeDelta =
+      profile.incomeStability === 'fisso'
+        ? 5
+        : profile.incomeStability === 'variabile'
+        ? -15
+        : -5;
+    equityScore += incomeDelta;
+    if (profile.incomeStability === 'misto') monetaryShareBoost += 0.1;
+    if (profile.incomeStability === 'variabile') monetaryShareBoost += 0.22;
+    factors.push({
+      id: 'income',
+      label:
+        profile.incomeStability === 'fisso'
+          ? 'Reddito fisso'
+          : profile.incomeStability === 'variabile'
+          ? 'P.IVA / Variabile'
+          : 'Reddito misto',
+      deltaEquity: incomeDelta,
+      detail:
+        profile.incomeStability === 'variabile'
+          ? 'BCE HFCS: volatilità reddito 2–3×, serve più riserva Monetaria/BTP'
+          : profile.incomeStability === 'fisso'
+          ? 'BCE HFCS: reddito stabile stile bond consente maggiore esposizione azionaria'
+          : 'BCE HFCS: quota variabile bilanciata da leggera riserva monetaria',
+    });
+
+    // 3c. Debt Burden / DSTI (BCE HFCS & Eurostat)
+    const debt = profile.debtBurden ?? 'nessuno';
+    const debtDelta = debt === 'nessuno' ? 5 : debt === 'alto' ? -15 : -5;
+    equityScore += debtDelta;
+    if (debt === 'gestibile') monetaryShareBoost += 0.08;
+    if (debt === 'alto') monetaryShareBoost += 0.22;
+    factors.push({
+      id: 'debt',
+      label:
+        debt === 'nessuno'
+          ? 'Zero debiti'
+          : debt === 'alto'
+          ? 'Debiti elevati'
+          : 'Rate gestibili',
+      deltaEquity: debtDelta,
+      detail:
+        debt === 'alto'
+          ? 'Eurostat DSTI >30%: soglia di vulnerabilità, rafforzato cuscinetto liquido'
+          : debt === 'gestibile'
+          ? 'Rate fisse <25%: leggero sconto azionario a favore di BTP/Monetario'
+          : 'Nessun vincolo di rata fissa sul flusso di cassa',
+    });
+
+    // 3d. Family & Dependents (BCE HFCS / Banca d'Italia SHIW)
+    const fam = profile.familyStatus ?? 'single';
+    const famDelta = fam === 'couple_dual' ? 5 : fam === 'family_dependents' ? -6 : 0;
+    if (famDelta !== 0) {
+      equityScore += famDelta;
+      if (fam === 'family_dependents') monetaryShareBoost += 0.08;
+      factors.push({
+        id: 'family',
+        label: fam === 'couple_dual' ? '2 Redditi' : 'Famiglia / Figli',
+        deltaEquity: famDelta,
+        detail:
+          fam === 'couple_dual'
+            ? 'Doppio reddito familiare riduce il rischio di shock di liquidità'
+            : 'Persone a carico richiedono maggiore stabilità monetaria',
+      });
+    }
+
+    // 3e. Housing / Real Estate Exposure (BCE Real Estate Wealth Effect)
+    const housing = profile.housingStatus ?? 'renting';
+    const housingDelta =
+      housing === 'owner_free' ? 5 : housing === 'owner_mortgage' ? -4 : -3;
+    equityScore += housingDelta;
+    factors.push({
+      id: 'housing',
+      label:
+        housing === 'owner_free'
+          ? 'Casa proprietà'
+          : housing === 'owner_mortgage'
+          ? 'Casa con mutuo'
+          : 'Affitto / Casa futura',
+      deltaEquity: housingDelta,
+      detail:
+        housing === 'owner_free'
+          ? 'Zero rischio affitto/mutuo e immobile già in patrimonio (meno bisogno di REIT)'
+          : housing === 'owner_mortgage'
+          ? 'Immobile già presente con esposizione a tassi/rate'
+          : 'Maggior bisogno di flessibilità liquida per affitto o acquisto casa',
+    });
+
+    // 3f. Pension Fund / Previdenza Integrativa (Pension Wealth Substitution)
+    if (profile.hasPensionFund) {
+      equityScore += 4;
+      factors.push({
+        id: 'pension',
+        label: 'Fondo Pensione',
+        deltaEquity: 4,
+        detail: 'Pilastro previdenziale attivo: maggiore margine sul capitale libero',
+      });
+    }
+
+    // 3g. Investment Experience (ESMA MiFID II)
+    const exp = profile.experienceLevel ?? 'intermediate';
+    const expDelta = exp === 'beginner' ? -5 : exp === 'expert' ? 3 : 0;
+    if (expDelta !== 0) {
+      equityScore += expDelta;
+      factors.push({
+        id: 'experience',
+        label: exp === 'beginner' ? 'Principiante' : 'Esperto',
+        deltaEquity: expDelta,
+        detail:
+          exp === 'beginner'
+            ? 'ESMA MiFID: approccio graduale e riduzione strumenti ad alta volatilità'
+            : 'ESMA MiFID: confidenza piena nella gestione di portafogli multi-asset',
+      });
+    }
+
+    // 3h. Psychological Drawdown Comfort (ESMA Risk Tolerance — continuous modulator, never masks other drivers!)
+    const ddDelta =
+      profile.maxDrawdownComfort <= 10 ? -12 : profile.maxDrawdownComfort >= 35 ? 8 : 0;
+    if (ddDelta !== 0) {
+      equityScore += ddDelta;
+      factors.push({
+        id: 'drawdown',
+        label: `Calo max -${profile.maxDrawdownComfort}%`,
+        deltaEquity: ddDelta,
+        detail:
+          ddDelta < 0
+            ? 'Tolleranza prudente ai cali di borsa'
+            : 'Elevata tenuta psicologica nei ribassi di mercato',
+      });
+    }
+
+    // 3i. Real Saving Rate (auto-computed from real Incomes vs Expenses)
+    if (realSavingRatePct !== null && Number.isFinite(realSavingRatePct)) {
+      if (realSavingRatePct >= 35) {
+        equityScore += 4;
+        factors.push({
+          id: 'saving_rate',
+          label: `Saving ${Math.round(realSavingRatePct)}%`,
+          deltaEquity: 4,
+          detail: 'Alto tasso di risparmio reale: i flussi PAC ammortizzano velocemente i ribassi',
+        });
+      } else if (realSavingRatePct < 10) {
+        equityScore -= 5;
+        monetaryShareBoost += 0.08;
+        factors.push({
+          id: 'saving_rate',
+          label: `Saving ${Math.round(realSavingRatePct)}%`,
+          deltaEquity: -5,
+          detail: 'Margine di risparmio mensile ridotto: aumentata riserva difensiva',
+        });
+      }
+    }
+
+    // 3j. Emergency fund deficit guard on Total Wealth
+    if (emergencyDeficit) {
+      equityScore -= 10;
+      monetaryShareBoost += 0.15;
+      factors.push({
+        id: 'emergency_deficit',
+        label: 'Emergenza sotto target',
+        deltaEquity: -10,
+        detail: `Copertura attuale ${emergencyMonthsCovered.toFixed(1)}m < target ${profile.emergencyMonthsTarget}m`,
+      });
+    }
   }
 
-  // Round equity to nearest 5%
-  targetEquity = Math.round(targetEquity / 5) * 5;
+  // BTP Focus chip shifts a slice from equity into Italian/Euro Gov Bonds (12.5% tax)
+  const hasBtpFocus = diversifiers.includes('btp_focus');
+  if (hasBtpFocus) {
+    equityScore -= 8;
+    factors.push({
+      id: 'btp_focus',
+      label: 'Focus BTP 12,5%',
+      deltaEquity: -8,
+      detail: 'Maggiore peso a Titoli di Stato & BTP a tassazione agevolata',
+    });
+  }
 
-  // Determine diversifiers based on stylePreference
-  let targetCrypto = 0;
+  // Clamp equity cleanly without zeroing out differences (1% precision!)
+  const maxAllowedEquity = isShortGoal ? 20 : 95;
+  let targetEquity = Math.max(0, Math.min(maxAllowedEquity, Math.round(equityScore)));
+
+  // Liquidity target (only when scope includes cash / bank accounts)
+  let targetLiquidity = 0;
+  if (includeLiquidity) {
+    targetLiquidity = isShortGoal ? 20 : 10;
+    if (emergencyDeficit) targetLiquidity += 5;
+    if (configuratorMode === 'advanced') {
+      if (profile.incomeStability === 'variabile') targetLiquidity += 3;
+      if (profile.debtBurden === 'alto') targetLiquidity += 3;
+    }
+    targetLiquidity = Math.min(30, targetLiquidity);
+  }
+
+  // Composable Diversifiers (Oro, REIT, Crypto)
   let targetGold = 0;
   let targetReit = 0;
-  let targetLiquidity = includeLiquidity ? (isShortGoal || emergencyDeficit ? 25 : 10) : 0;
+  let targetCrypto = 0;
 
   if (!isShortGoal) {
-    if (stylePreference === 'crypto' && profile.maxDrawdownComfort >= 20 && horizonYears >= 6) {
-      targetCrypto = profile.maxDrawdownComfort >= 35 ? 5 : 3;
-      targetGold = 10;
-    } else if (stylePreference === 'gold') {
-      targetGold = targetEquity <= 50 ? 15 : 10;
-    } else if (stylePreference === 'defensive') {
-      targetGold = 10;
-      targetEquity = Math.max(0, targetEquity - 10);
+    if (diversifiers.includes('gold')) {
+      targetGold = targetEquity <= 50 ? 12 : 10;
     }
-    if (stylePreference === 'gold' && horizonYears >= 8 && targetEquity >= 45 && targetEquity <= 70) {
-      targetReit = 5;
+    if (diversifiers.includes('reit')) {
+      const housing = profile.housingStatus ?? 'renting';
+      if (configuratorMode === 'advanced' && housing === 'owner_free') {
+        targetReit = 5; // Already owns unmortgaged real estate
+      } else if (configuratorMode === 'advanced' && housing === 'owner_mortgage') {
+        targetReit = 6;
+      } else {
+        targetReit = 10;
+      }
+    }
+    if (diversifiers.includes('crypto')) {
+      const exp = profile.experienceLevel ?? 'intermediate';
+      if (configuratorMode === 'advanced' && (exp === 'beginner' || profile.maxDrawdownComfort <= 10)) {
+        targetCrypto = 2;
+      } else {
+        targetCrypto = 5;
+      }
     }
   }
 
-  // Ensure sum of risk + diversifiers doesn't exceed 100 - liquidity
+  // Ensure risk + diversifiers fit within (100 - liquidity)
   const maxRiskAndDiv = Math.max(0, 100 - targetLiquidity);
-  if (targetEquity + targetGold + targetCrypto + targetReit > maxRiskAndDiv) {
-    targetEquity = Math.max(0, maxRiskAndDiv - targetGold - targetCrypto - targetReit);
+  if (targetEquity + targetGold + targetReit + targetCrypto > maxRiskAndDiv) {
+    targetEquity = Math.max(0, maxRiskAndDiv - targetGold - targetReit - targetCrypto);
   }
 
-  // Split remaining fixed-income defensive slice between Titoli di Stato & BTP vs Monetario
+  // Split remaining defensive capital between Titoli di Stato & BTP vs Monetario
   const remainingDefensive = Math.max(
     0,
-    100 - targetEquity - targetGold - targetCrypto - targetReit - targetLiquidity,
+    100 - targetEquity - targetGold - targetReit - targetCrypto - targetLiquidity,
   );
   let targetBtp = 0;
   let targetMonetary = 0;
   if (remainingDefensive > 0) {
-    if (isShortGoal || horizonYears <= 4) {
-      targetMonetary = Math.round((remainingDefensive * 0.65) / 5) * 5;
-      targetBtp = remainingDefensive - targetMonetary;
-    } else if (emergencyDeficit) {
-      targetMonetary = Math.round((remainingDefensive * 0.5) / 5) * 5;
-      targetBtp = remainingDefensive - targetMonetary;
-    } else {
-      targetBtp = Math.round((remainingDefensive * 0.75) / 5) * 5;
-      targetMonetary = remainingDefensive - targetBtp;
-    }
+    let monetaryRatio = isShortGoal || horizonYears <= 4 ? 0.65 : 0.25;
+    monetaryRatio += monetaryShareBoost;
+    if (hasBtpFocus) monetaryRatio -= 0.15;
+    monetaryRatio = Math.max(0.1, Math.min(0.8, monetaryRatio));
+
+    targetMonetary = Math.round(remainingDefensive * monetaryRatio);
+    targetBtp = remainingDefensive - targetMonetary;
   }
 
   const targets: Record<string, number> = {
@@ -708,25 +1126,20 @@ export function computeProfileDrivenAllocation(params: {
     Liquidità: targetLiquidity,
   };
 
-  const recommendedRisk: RiskProfile =
-    targetEquity >= 65 ? 'dinamico' : targetEquity >= 35 ? 'bilanciato' : 'prudente';
-
-  const capReason =
-    drawdownCap < rawCapacityEquity
-      ? `limitata al ${targetEquity}% dalla tua tolleranza al calo (-${profile.maxDrawdownComfort}%)`
-      : `calibrata su età (${profile.age} anni), reddito ${profile.incomeStability} e orizzonte di ${horizonYears} anni`;
-
+  const modeLabel = configuratorMode === 'advanced' ? 'Profilo Europeo' : 'Rapida';
   const rationale = isShortGoal
-    ? `Orizzonte breve (${horizonYears} anni) su ${scopeLabel}: priorità a Monetario (${targetMonetary}%), Titoli di Stato/BTP (${targetBtp}%) e Liquidità (${targetLiquidity}%) per proteggere il capitale.`
-    : `Quota azionaria ${capReason}. Parte difensiva divisa tra Titoli di Stato & BTP (${targetBtp}%) e Monetario (${targetMonetary}%)${
-        targetGold > 0 ? `, con ${targetGold}% Oro` : ''
-      }${targetCrypto > 0 ? ` e ${targetCrypto}% Crypto` : ''}.`;
+    ? `Orizzonte breve (${horizonYears} anni) su ${scopeLabel}: capitale protetto tra Monetario (${targetMonetary}%), BTP (${targetBtp}%) e Liquidità (${targetLiquidity}%).`
+    : `${modeLabel} (${riskProfile}, ${horizonYears}a): Azionario al ${targetEquity}%, difesa ripartita tra Titoli di Stato & BTP (${targetBtp}%) e Monetario (${targetMonetary}%)${
+        targetGold > 0 ? `, Oro ${targetGold}%` : ''
+      }${targetReit > 0 ? `, REIT ${targetReit}%` : ''}${targetCrypto > 0 ? `, Crypto ${targetCrypto}%` : ''}.`;
 
   return {
     targets,
-    recommendedRisk,
+    recommendedRisk: riskProfile,
     effectiveEquityCap: targetEquity,
-    strategyName: `Su Misura (${profile.age}a, -${profile.maxDrawdownComfort}% max) • ${scopeLabel}`,
+    recommendedEmergencyMonths,
+    factorBreakdown: factors,
+    strategyName: `${modeLabel} (${riskProfile}) • ${scopeLabel}`,
     rationale,
   };
 }
@@ -860,21 +1273,25 @@ export function computeFinancialHealthCheck(params: {
   const monthlyBurn = Math.max(300, avgMonthlyExpenses);
   const totalLiquidBuffer = Math.max(operationalLiquidity, totalLiquidity);
   const emergencyMonthsCovered = totalLiquidBuffer / monthlyBurn;
+  const recommendedEm = computeRecommendedEmergencyMonths(profile);
   const targetMonths = Math.max(1, profile.emergencyMonthsTarget);
+  const effectiveTarget = Math.max(targetMonths, recommendedEm);
   const efStatus: HealthCheckPill['status'] =
-    emergencyMonthsCovered >= targetMonths
+    emergencyMonthsCovered >= effectiveTarget
       ? 'ok'
-      : emergencyMonthsCovered >= targetMonths * 0.6
+      : emergencyMonthsCovered >= targetMonths * 0.75
       ? 'warning'
       : 'alert';
   pills.push({
     id: 'emergency',
     label: 'Fondo Emergenza',
-    value: `${emergencyMonthsCovered.toFixed(1)} / ${targetMonths} mesi`,
+    value: `${emergencyMonthsCovered.toFixed(1)} / ${targetMonths}m`,
     status: efStatus,
     advice:
       efStatus === 'ok'
-        ? `Cuscinetto liquido adeguato (${formatEur(totalLiquidBuffer, 0)} su ~${formatEur(monthlyBurn, 0)}/m di spese medie).`
+        ? `Cuscinetto solido (${formatEur(totalLiquidBuffer, 0)} su ~${formatEur(monthlyBurn, 0)}/m di spese; consigliato BCE per il tuo profilo: ${recommendedEm} mesi).`
+        : emergencyMonthsCovered >= targetMonths && recommendedEm > targetMonths
+        ? `Copri i tuoi ${targetMonths} mesi, ma col tuo profilo (reddito ${profile.incomeStability} / debiti ${profile.debtBurden ?? 'nessuno'}) le linee guida BCE consigliano almeno ${recommendedEm} mesi (~${formatEur(recommendedEm * monthlyBurn, 0)}).`
         : `Liquidità sotto il target di ${targetMonths} mesi (~${formatEur(targetMonths * monthlyBurn, 0)}). Rafforza prima il cuscinetto.`,
   });
 
@@ -1453,7 +1870,11 @@ export function buildFullAiExportReport(params: {
           `- **Età**: ${investorProfile.age} anni`,
           `- **Stabilità Reddito**: ${investorProfile.incomeStability}`,
           `- **Debiti / Impegni Fissi**: ${investorProfile.debtBurden ?? 'nessuno'}`,
-          `- **Target Fondo Emergenza**: ${investorProfile.emergencyMonthsTarget} mesi di spese`,
+          `- **Situazione Familiare**: ${investorProfile.familyStatus ?? 'single'}`,
+          `- **Situazione Abitativa**: ${investorProfile.housingStatus ?? 'renting'}`,
+          `- **Previdenza / Fondo Pensione**: ${investorProfile.hasPensionFund ? 'Attivo' : 'Non attivo'}`,
+          `- **Esperienza Investimenti**: ${investorProfile.experienceLevel ?? 'intermediate'}`,
+          `- **Target Fondo Emergenza**: ${investorProfile.emergencyMonthsTarget} mesi (consigliato BCE: ${computeRecommendedEmergencyMonths(investorProfile)} mesi)`,
           `- **Tolleranza Calo Massimo (Drawdown)**: -${investorProfile.maxDrawdownComfort}%`,
         ]
       : []),

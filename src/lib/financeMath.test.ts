@@ -280,28 +280,110 @@ describe('simulatePacProjection', () => {
     expect(pills.find((p) => p.id === 'emergency')?.status).toBe('ok');
     expect(pills.find((p) => p.id === 'pac_sustain')?.status).toBe('ok');
 
-    // Changing age / drawdown tolerance must change equity allocation
-    const youngAgg = computeProfileDrivenAllocation({
-      profile: { age: 25, incomeStability: 'fisso', emergencyMonthsTarget: 6, maxDrawdownComfort: 35, debtBurden: 'nessuno' },
-      scope: 'long_term',
-      scopeLabel: 'Long-Term',
-      horizonYears: 15,
-      stylePreference: 'gold',
-      includeLiquidity: false,
+    // 1. Changing Risk Profile (prudente -> bilanciato -> dinamico) strictly increases Equity & preserves selection
+    const baseCommon = {
+      profile: {
+        age: 25,
+        incomeStability: 'fisso' as const,
+        emergencyMonthsTarget: 6,
+        maxDrawdownComfort: 20 as const,
+        debtBurden: 'nessuno' as const,
+        familyStatus: 'single' as const,
+        housingStatus: 'renting' as const,
+        hasPensionFund: false,
+        experienceLevel: 'intermediate' as const,
+      },
+      scope: 'total',
+      scopeLabel: 'Totale',
+      horizonYears: 10,
+      configuratorMode: 'advanced' as const,
+      enabledDiversifiers: [] as ('gold' | 'reit' | 'crypto' | 'btp_focus')[],
+      includeLiquidity: true,
       emergencyMonthsCovered: 7,
+    };
+
+    const resPrud = computeProfileDrivenAllocation({ ...baseCommon, riskProfile: 'prudente' });
+    const resBil = computeProfileDrivenAllocation({ ...baseCommon, riskProfile: 'bilanciato' });
+    const resDin = computeProfileDrivenAllocation({ ...baseCommon, riskProfile: 'dinamico' });
+    expect(resPrud.recommendedRisk).toBe('prudente');
+    expect(resBil.recommendedRisk).toBe('bilanciato');
+    expect(resDin.recommendedRisk).toBe('dinamico');
+    expect(resPrud.targets['Azionario']).toBeLessThan(resBil.targets['Azionario']);
+    expect(resBil.targets['Azionario']).toBeLessThan(resDin.targets['Azionario']);
+
+    // 2. Changing Income Stability (fisso -> misto -> variabile) MUST change allocation even at age 25 & -20% drawdown
+    const incFisso = computeProfileDrivenAllocation({
+      ...baseCommon,
+      riskProfile: 'bilanciato',
+      profile: { ...baseCommon.profile, incomeStability: 'fisso' },
     });
-    const prudentOlder = computeProfileDrivenAllocation({
-      profile: { age: 55, incomeStability: 'variabile', emergencyMonthsTarget: 6, maxDrawdownComfort: 10, debtBurden: 'alto' },
-      scope: 'long_term',
-      scopeLabel: 'Long-Term',
-      horizonYears: 15,
-      stylePreference: 'gold',
-      includeLiquidity: false,
-      emergencyMonthsCovered: 7,
+    const incMisto = computeProfileDrivenAllocation({
+      ...baseCommon,
+      riskProfile: 'bilanciato',
+      profile: { ...baseCommon.profile, incomeStability: 'misto' },
     });
-    expect(youngAgg.targets['Azionario']).toBeGreaterThan(prudentOlder.targets['Azionario']);
-    const sum = Object.values(youngAgg.targets).reduce((a, b) => a + b, 0);
-    expect(sum).toBe(100);
+    const incVar = computeProfileDrivenAllocation({
+      ...baseCommon,
+      riskProfile: 'bilanciato',
+      profile: { ...baseCommon.profile, incomeStability: 'variabile' },
+    });
+    expect(incFisso.targets['Azionario']).toBeGreaterThan(incMisto.targets['Azionario']);
+    expect(incMisto.targets['Azionario']).toBeGreaterThan(incVar.targets['Azionario']);
+    expect(incVar.targets['Monetario'] + incVar.targets['Liquidità']).toBeGreaterThan(
+      incFisso.targets['Monetario'] + incFisso.targets['Liquidità'],
+    );
+
+    // 3. Changing Debt Burden (nessuno -> gestibile -> alto) MUST change allocation even at age 25 & -20% drawdown
+    const debtNone = computeProfileDrivenAllocation({
+      ...baseCommon,
+      riskProfile: 'bilanciato',
+      profile: { ...baseCommon.profile, debtBurden: 'nessuno' },
+    });
+    const debtMod = computeProfileDrivenAllocation({
+      ...baseCommon,
+      riskProfile: 'bilanciato',
+      profile: { ...baseCommon.profile, debtBurden: 'gestibile' },
+    });
+    const debtHigh = computeProfileDrivenAllocation({
+      ...baseCommon,
+      riskProfile: 'bilanciato',
+      profile: { ...baseCommon.profile, debtBurden: 'alto' },
+    });
+    expect(debtNone.targets['Azionario']).toBeGreaterThan(debtMod.targets['Azionario']);
+    expect(debtMod.targets['Azionario']).toBeGreaterThan(debtHigh.targets['Azionario']);
+    expect(debtHigh.targets['Monetario'] + debtHigh.targets['Liquidità']).toBeGreaterThan(
+      debtNone.targets['Monetario'] + debtNone.targets['Liquidità'],
+    );
+
+    // 4. Family, Housing, Pension & Saving Rate adjustments + exact 100% sum
+    const famDual = computeProfileDrivenAllocation({
+      ...baseCommon,
+      riskProfile: 'bilanciato',
+      profile: { ...baseCommon.profile, familyStatus: 'couple_dual', housingStatus: 'owner_free', hasPensionFund: true },
+      realSavingRatePct: 45,
+    });
+    const famDep = computeProfileDrivenAllocation({
+      ...baseCommon,
+      riskProfile: 'bilanciato',
+      profile: { ...baseCommon.profile, familyStatus: 'family_dependents', housingStatus: 'owner_mortgage', hasPensionFund: false },
+      realSavingRatePct: 5,
+    });
+    expect(famDual.targets['Azionario']).toBeGreaterThan(famDep.targets['Azionario']);
+
+    for (const r of [resPrud, resBil, resDin, incFisso, incMisto, incVar, debtNone, debtMod, debtHigh, famDual, famDep]) {
+      const sum = Object.values(r.targets).reduce((a, b) => a + b, 0);
+      expect(sum).toBe(100);
+    }
+
+    // 5. All 16 ALLOCATION_PRESETS sum to exactly 100% with or without liquidity
+    expect(ALLOCATION_PRESETS.length).toBeGreaterThanOrEqual(16);
+    for (const preset of ALLOCATION_PRESETS) {
+      const sumRaw = Object.values(preset.targets).reduce((a, b) => a + b, 0);
+      expect(sumRaw).toBe(100);
+      const adaptedNoLiq = adaptPresetToScope(preset.targets, false);
+      const sumNoLiq = Object.values(adaptedNoLiq).reduce((a, b) => a + b, 0);
+      expect(sumNoLiq).toBe(100);
+    }
   });
 });
 

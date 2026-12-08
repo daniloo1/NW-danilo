@@ -15,18 +15,29 @@ export type AllocationScope = string;
 export type InvestorObjective = string;
 export type RiskProfile = 'prudente' | 'bilanciato' | 'dinamico';
 
+export type DiversifierOption = 'gold' | 'reit' | 'crypto' | 'btp_focus';
+export type ConfiguratorMode = 'simple' | 'advanced';
+export type AllocationSource = 'profile' | 'preset' | 'manual';
+
 export interface InvestorProfile {
   age: number;
   incomeStability: 'fisso' | 'misto' | 'variabile';
   emergencyMonthsTarget: number;
   maxDrawdownComfort: 10 | 20 | 35;
   debtBurden?: 'nessuno' | 'gestibile' | 'alto';
+  familyStatus?: 'single' | 'couple_dual' | 'family_dependents';
+  housingStatus?: 'renting' | 'owner_mortgage' | 'owner_free';
+  hasPensionFund?: boolean;
+  experienceLevel?: 'beginner' | 'intermediate' | 'expert';
 }
 
 export interface ScopeStrategyState {
   riskProfile: RiskProfile;
   horizonYears: number;
   stylePreference?: string;
+  configuratorMode?: ConfiguratorMode;
+  allocationSource?: AllocationSource;
+  enabledDiversifiers?: DiversifierOption[];
   activeStrategyLabel?: string;
   macroTargets: Record<string, number>;
   assetTargets: Record<string, number>;
@@ -38,6 +49,9 @@ export interface TargetAllocationConfig {
   objective?: InvestorObjective;
   riskProfile?: RiskProfile;
   horizonYears?: number;
+  configuratorMode?: ConfiguratorMode;
+  allocationSource?: AllocationSource;
+  enabledDiversifiers?: DiversifierOption[];
   activeStrategyLabel?: string;
   macroTargets: Record<string, number>;
   assetTargets: Record<string, number>;

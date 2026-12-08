@@ -18,6 +18,7 @@ import {
   Plane,
   Plus,
   RotateCcw,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
@@ -61,7 +62,15 @@ function loadSavedMilestones(houseGoal: number, defaultPostPac: number): Milesto
   ];
 }
 
-export function PacSimulator() {
+export function PacSimulator({
+  activeScope,
+  strategyExpectedReturnPct,
+  strategyHorizonYears,
+}: {
+  activeScope?: string;
+  strategyExpectedReturnPct?: number;
+  strategyHorizonYears?: number;
+} = {}) {
   const {
     settings,
     assetGoals,
@@ -81,7 +90,7 @@ export function PacSimulator() {
     .filter((p) => p.is_active)
     .reduce((acc, p) => acc + Number(p.monthly_amount_eur), 0);
 
-  const [preset, setPreset] = useState<PresetType>('total');
+  const [preset, setPreset] = useState<PresetType>(activeScope ?? 'total');
   const [userEdited, setUserEdited] = useState(false);
 
   const projectButtons = useMemo(() => {
@@ -177,6 +186,30 @@ export function PacSimulator() {
       // ignore storage quota errors
     }
   }, [milestones]);
+
+  // Sync simulator preset when user selects a project card at the top (unless manually customized)
+  useEffect(() => {
+    if (!activeScope || userEdited) return;
+    if (activeScope !== preset) {
+      setPreset(activeScope);
+      const d = getActualForPreset(activeScope);
+      setInitialCapital(String(d.capital));
+      setMonthlyPac(String(d.monthly));
+      setAnnualExtra(String(d.extra));
+      setAnnualReturnPct(d.rate);
+      setYears(d.yrs);
+      setTargetAmount(String(d.target));
+    }
+  }, [activeScope]);
+
+  const applyStrategyParams = () => {
+    if (strategyExpectedReturnPct === undefined) return;
+    setUserEdited(true);
+    setAnnualReturnPct(strategyExpectedReturnPct.toFixed(1));
+    if (strategyHorizonYears && strategyHorizonYears >= 1 && strategyHorizonYears <= 30) {
+      setYears(strategyHorizonYears);
+    }
+  };
 
   // Keep synced with live effective portfolio values unless manually edited
   useEffect(() => {
@@ -333,6 +366,17 @@ export function PacSimulator() {
                 );
               })}
             </div>
+            {strategyExpectedReturnPct !== undefined && strategyExpectedReturnPct > 0 && (
+              <button
+                type="button"
+                onClick={applyStrategyParams}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold bg-[#30D158]/12 border border-[#30D158]/30 text-[#30D158] hover:bg-[#30D158]/20 transition cursor-pointer"
+                title="Imposta nel simulatore il rendimento atteso e l'orizzonte della strategia attiva sopra"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Usa strategia (~{strategyExpectedReturnPct.toFixed(1)}%/a)
+              </button>
+            )}
             {userEdited && (
               <button
                 type="button"
@@ -432,7 +476,7 @@ export function PacSimulator() {
         </div>
 
         {/* Scalable Multi-Milestone Planner */}
-        <div className="rounded-2xl border-2 border-sky-500/30 bg-sky-500/[0.05] p-4 sm:p-5 space-y-4">
+        <div className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.04] p-4 space-y-3.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="h-8 w-8 rounded-xl bg-sky-500/20 border border-sky-400/35 text-sky-300 flex items-center justify-center shrink-0">
