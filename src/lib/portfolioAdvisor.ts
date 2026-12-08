@@ -1,6 +1,7 @@
 import {
   formatEur,
   formatPct,
+  mapAssetToMacroClass,
   type PortfolioPerformanceSummary,
   type RebalanceItemResult,
 } from './financeMath';
@@ -11,6 +12,7 @@ import type {
   AssetTransaction,
   ComputedPosition,
   InvestorObjective,
+  InvestorProfile,
   PacPlan,
   RiskProfile,
 } from '../types/finance';
@@ -277,6 +279,264 @@ export const JUSTETF_CATALOG: JustEtfRecommendation[] = [
     matchKeywords: ['BITCOIN', 'BTC', 'BITC'],
   },
 ];
+
+export const DEFAULT_INVESTOR_PROFILE: InvestorProfile = {
+  age: 28,
+  incomeStability: 'fisso',
+  emergencyMonthsTarget: 6,
+  maxDrawdownComfort: 20,
+};
+
+const CORE_ETF_KEYWORDS = [
+  'IWDA',
+  'SWDA',
+  'VWCE',
+  'LCWD',
+  'SWRD',
+  'EIMI',
+  'EMIM',
+  'EMI IMI',
+  'XEON',
+  'AGGH',
+  'EUNA',
+  'SGLN',
+  'PPFB',
+  'GBSE',
+  'GOLD',
+  'ETF',
+];
+
+export function isCoreDiversifiedAsset(asset: Asset): boolean {
+  const hay = `${asset.name} ${asset.ticker_yahoo} ${asset.asset_type}`.toUpperCase();
+  if (asset.asset_type === 'Azione') return false;
+  return CORE_ETF_KEYWORDS.some((kw) => hay.includes(kw));
+}
+
+/**
+ * Propaga i pesi di una strategia Macro sui singoli asset realmente detenuti nello scope attivo.
+ * Logica Core-First:
+ * - Se nella macro-classe sono presenti ETF globali diversificati, assegna a questi la quota prevalente
+ *   (85% Core ETF / 15% eventuali azioni singole, oppure 100% Core se presenti solo ETF).
+ * - Tra gli ETF Core, gli ETF MSCI World / All-World pesano di più rispetto agli Emergenti (~80/20).
+ * - Se nella macro-classe NON ci sono ETF diversificati (es. solo azioni singole in Satelliti),
+ *   suddivide il peso in modo bilanciato tra le varie aziende presenti.
+ * - Restituisce anche eventuali macro-classi con target > 0 ma senza alcun asset nello scope.
+ */
+export function distributeMacroTargetsToAssets(
+  macroTargets: Record<string, number>,
+  scopedPositions: ComputedPosition[],
+): {
+  assetTargets: Record<string, number>;
+  missingMacroClasses: { macroClass: string; targetPct: number }[];
+} {
+  const byClass = new Map<string, ComputedPosition[]>();
+  for (const pos of scopedPositions) {
+    const cls = mapAssetToMacroClass(pos.asset.asset_type, pos.asset.name);
+    const list = byClass.get(cls) ?? [];
+    list.push(pos);
+    byClass.set(cls, list);
+  }
+
+  const rawTargets: Record<string, number> = {};
+  const missingMacroClasses: { macroClass: string; targetPct: number }[] = [];
+
+  for (const [cls, rawPct] of Object.entries(macroTargets)) {
+    const pct = Math.max(0, Number(rawPct) || 0);
+    if (pct <= 0 || cls === 'Liquidità') continue;
+    const positionsInClass = byClass.get(cls) ?? [];
+    if (positionsInClass.length === 0) {
+      missingMacroClasses.push({ macroClass: cls, targetPct: pct });
+      continue;
+    }
+
+    const coreList = positionsInClass.filter((p) => isCoreDiversifiedAsset(p.asset));
+    const satList = positionsInClass.filter((p) => !isCoreDiversifiedAsset(p.asset));
+
+    const allocateGroup = (group: ComputedPosition[], groupPct: number, isCoreGroup: boolean) => {
+      if (group.length === 0 || groupPct <= 0) return;
+      if (group.length === 1) {
+        rawTargets[group[0].asset.id] = (rawTargets[group[0].asset.id] ?? 0) + groupPct;
+        return;
+      }
+      if (isCoreGroup && cls === 'Azionario') {
+        // World / Developed ETFs get 4x priority weight over Emerging Markets ETFs (~80/20 split)
+        const weights = group.map((p) => {
+          const hay = `${p.asset.name} ${p.asset.ticker_yahoo}`.toUpperCase();
+          const isEm = hay.includes('EIMI') || hay.includes('EMI') || hay.includes('EMERG');
+          return isEm ? 1 : 4;
+        });
+        const wSum = weights.reduce((a, b) => a + b, 0);
+        group.forEach((p, idx) => {
+          rawTargets[p.asset.id] =
+            (rawTargets[p.asset.id] ?? 0) + (groupPct * weights[idx]) / wSum;
+        });
+        return;
+      }
+      // For multiple single stocks (no Core ETF) or multiple Gold ETCs:
+      // blend equal-weight (70%) + current value weight (30%) so diversification improves steadily
+      const totalVal = group.reduce((a, p) => a + p.marketValueEur, 0);
+      group.forEach((p) => {
+        const equalShare = 1 / group.length;
+        const valShare = totalVal > 0 ? p.marketValueEur / totalVal : equalShare;
+        const share = isCoreGroup ? valShare * 0.5 + equalShare * 0.5 : equalShare * 0.7 + valShare * 0.3;
+        rawTargets[p.asset.id] = (rawTargets[p.asset.id] ?? 0) + groupPct * share;
+      });
+    };
+
+    if (coreList.length > 0 && satList.length > 0) {
+      allocateGroup(coreList, pct * 0.85, true);
+      allocateGroup(satList, pct * 0.15, false);
+    } else if (coreList.length > 0) {
+      allocateGroup(coreList, pct, true);
+    } else {
+      allocateGroup(satList, pct, false);
+    }
+  }
+
+  // Normalize allocated asset targets to sum to 100% if any positions matched
+  const entries = Object.entries(rawTargets);
+  const totalAssigned = entries.reduce((a, [, v]) => a + v, 0);
+  const assetTargets: Record<string, number> = {};
+
+  if (totalAssigned > 0) {
+    let running = 0;
+    entries.forEach(([id, val], idx) => {
+      if (idx === entries.length - 1) {
+        assetTargets[id] = Math.max(0, Number((100 - running).toFixed(1)));
+      } else {
+        const scaled = Number(((val / totalAssigned) * 100).toFixed(1));
+        assetTargets[id] = scaled;
+        running += scaled;
+      }
+    });
+  } else {
+    scopedPositions.forEach((p) => {
+      assetTargets[p.asset.id] = 0;
+    });
+  }
+
+  return { assetTargets, missingMacroClasses };
+}
+
+export interface HealthCheckPill {
+  id: string;
+  label: string;
+  value: string;
+  status: 'ok' | 'warning' | 'alert';
+  advice: string;
+}
+
+export function computeFinancialHealthCheck(params: {
+  profile: InvestorProfile;
+  avgMonthlyExpenses: number;
+  avgMonthlyIncome: number;
+  operationalLiquidity: number;
+  totalLiquidity: number;
+  pacMonthly: number;
+  activePositions: ComputedPosition[];
+  macroTargets: Record<string, number>;
+}): HealthCheckPill[] {
+  const {
+    profile,
+    avgMonthlyExpenses,
+    avgMonthlyIncome,
+    operationalLiquidity,
+    totalLiquidity,
+    pacMonthly,
+    activePositions,
+    macroTargets,
+  } = params;
+
+  const pills: HealthCheckPill[] = [];
+
+  // 1. Fondo Emergenza (months covered)
+  const monthlyBurn = Math.max(300, avgMonthlyExpenses);
+  const totalLiquidBuffer = Math.max(operationalLiquidity, totalLiquidity);
+  const monthsCovered = totalLiquidBuffer / monthlyBurn;
+  const targetMonths = Math.max(1, profile.emergencyMonthsTarget);
+  const efStatus: HealthCheckPill['status'] =
+    monthsCovered >= targetMonths
+      ? 'ok'
+      : monthsCovered >= targetMonths * 0.6
+      ? 'warning'
+      : 'alert';
+  pills.push({
+    id: 'emergency',
+    label: 'Fondo Emergenza',
+    value: `${monthsCovered.toFixed(1)} / ${targetMonths} mesi`,
+    status: efStatus,
+    advice:
+      efStatus === 'ok'
+        ? `Cuscinetto liquido adeguato (${formatEur(totalLiquidBuffer, 0)} su ~${formatEur(monthlyBurn, 0)}/m di spese medie).`
+        : `Liquidità inferiore al target di ${targetMonths} mesi (~${formatEur(targetMonths * monthlyBurn, 0)}). Prima di aumentare il rischio, rafforza il cuscinetto.`,
+  });
+
+  // 2. Sostenibilità PAC vs Risparmio Reale
+  const monthlySavings = Math.max(0, avgMonthlyIncome - avgMonthlyExpenses);
+  const pacRatio = monthlySavings > 0 ? pacMonthly / monthlySavings : 0;
+  const pacStatus: HealthCheckPill['status'] =
+    avgMonthlyIncome <= 0
+      ? 'warning'
+      : pacMonthly <= monthlySavings * 0.95
+      ? 'ok'
+      : 'warning';
+  pills.push({
+    id: 'pac_sustain',
+    label: 'Sostenibilità PAC',
+    value:
+      avgMonthlyIncome > 0
+        ? `${Math.round(pacRatio * 100)}% del risparmio`
+        : `${formatEur(pacMonthly, 0)}/m`,
+    status: pacStatus,
+    advice:
+      avgMonthlyIncome <= 0
+        ? 'Inserisci gli stipendi per verificare la sostenibilità automatica del PAC.'
+        : pacStatus === 'ok'
+        ? `PAC da ${formatEur(pacMonthly, 0)}/m ben coperto dal risparmio medio (~${formatEur(monthlySavings, 0)}/m).`
+        : `Il PAC (${formatEur(pacMonthly, 0)}/m) assorbe quasi tutto il risparmio medio (~${formatEur(monthlySavings, 0)}/m): lascia un margine di flessibilità.`,
+  });
+
+  // 3. Coerenza Rischio vs Tolleranza Drawdown
+  const equityPct = Number(macroTargets['Azionario'] ?? 0) + Number(macroTargets['Crypto'] ?? 0) * 1.5;
+  const estMaxDrawdown = Math.round(equityPct * 0.45);
+  const ddStatus: HealthCheckPill['status'] =
+    estMaxDrawdown <= profile.maxDrawdownComfort + 5
+      ? 'ok'
+      : estMaxDrawdown <= profile.maxDrawdownComfort + 15
+      ? 'warning'
+      : 'alert';
+  pills.push({
+    id: 'drawdown',
+    label: 'Stress Drawdown',
+    value: `~-${estMaxDrawdown}% vs -${profile.maxDrawdownComfort}%`,
+    status: ddStatus,
+    advice:
+      ddStatus === 'ok'
+        ? `La strategia attuale è coerente con la tua soglia di tolleranza (-${profile.maxDrawdownComfort}%).`
+        : `In una crisi severa questa allocazione può perdere ~-${estMaxDrawdown}%, sopra la tua soglia (-${profile.maxDrawdownComfort}%). Valuta più obbligazioni/oro.`,
+  });
+
+  // 4. Core ETF vs Single-Stock concentration
+  const totalInv = activePositions.reduce((a, p) => a + p.marketValueEur, 0);
+  const singleStockVal = activePositions
+    .filter((p) => p.asset.asset_type === 'Azione')
+    .reduce((a, p) => a + p.marketValueEur, 0);
+  const singleStockPct = totalInv > 0 ? (singleStockVal / totalInv) * 100 : 0;
+  const concStatus: HealthCheckPill['status'] =
+    singleStockPct <= 15 ? 'ok' : singleStockPct <= 25 ? 'warning' : 'alert';
+  pills.push({
+    id: 'core_sat',
+    label: 'Azioni Singole',
+    value: `${singleStockPct.toFixed(1)}% portafoglio`,
+    status: concStatus,
+    advice:
+      concStatus === 'ok'
+        ? 'Ottima disciplina: i titoli singoli restano sotto il 15%, lasciando il motore agli ETF globali.'
+        : 'Quota azioni singole sopra il 15%: indirizza i prossimi versamenti sugli ETF globali diversificati.',
+  });
+
+  return pills;
+}
 
 /** Stima rendimento annuo atteso e volatilità media ponderata di una distribuzione target. */
 export function estimateStrategyMetrics(targets: Record<string, number>): {
@@ -689,6 +949,8 @@ export function buildAntigravityBriefing(params: {
   objectiveLabel?: string;
   riskProfile: RiskProfile;
   horizonYears: number;
+  investorProfile?: InvestorProfile;
+  healthChecks?: HealthCheckPill[];
   scope: AllocationScope;
   totalNetWorth: number;
   totalLiquidity: number;
@@ -709,6 +971,8 @@ export function buildAntigravityBriefing(params: {
     objectiveLabel,
     riskProfile,
     horizonYears,
+    investorProfile,
+    healthChecks,
     totalNetWorth,
     totalLiquidity,
     totalInvestmentsValue,
@@ -739,9 +1003,17 @@ export function buildAntigravityBriefing(params: {
   const lines: string[] = [
     `# Aggiornamento Portafoglio NW Danilo (${today})`,
     '',
-    '## 1. Profilo & Obiettivo',
+    '## 1. Profilo Personale & Obiettivo',
     `- **Anno focus**: ${selectedYear}`,
-    `- **Obiettivo**: ${resolvedObjLabel} | **Orizzonte**: ${horizonYears} anni | **Rischio**: ${riskProfile}`,
+    `- **Obiettivo / Categoria**: ${resolvedObjLabel} | **Orizzonte**: ${horizonYears} anni | **Rischio**: ${riskProfile}`,
+    ...(investorProfile
+      ? [
+          `- **Profilo Persona**: Età ${investorProfile.age} anni | Reddito ${investorProfile.incomeStability} | Target Fondo Emergenza ${investorProfile.emergencyMonthsTarget} mesi | Tolleranza Drawdown -${investorProfile.maxDrawdownComfort}%`,
+        ]
+      : []),
+    ...(healthChecks && healthChecks.length > 0
+      ? healthChecks.map((h) => `- **Check ${h.label}** [${h.status.toUpperCase()}]: ${h.value} — ${h.advice}`)
+      : []),
     `- **Scope allocazione**: ${resolvedObjLabel}`,
     '',
     '## 2. Patrimonio & Performance',

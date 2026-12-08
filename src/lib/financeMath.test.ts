@@ -8,7 +8,13 @@ import {
   computeXirr,
   simulatePacProjection,
 } from './financeMath';
-import { adaptPresetToScope, ALLOCATION_PRESETS } from './portfolioAdvisor';
+import {
+  adaptPresetToScope,
+  ALLOCATION_PRESETS,
+  computeFinancialHealthCheck,
+  DEFAULT_INVESTOR_PROFILE,
+  distributeMacroTargetsToAssets,
+} from './portfolioAdvisor';
 import type { Asset, AssetPrice, AssetTransaction, Category, Expense, Subcategory } from '../types/finance';
 
 describe('computePortfolioPositions & scalable buy/sell logic', () => {
@@ -209,6 +215,69 @@ describe('simulatePacProjection', () => {
     expect(res.finalValue).toBeCloseTo(21000, 2);
     // Baseline without house: 20000 + 48*1000 = 68000
     expect(res.baselineFinalValue).toBeCloseTo(68000, 2);
+    expect(res.realFinalValue).toBeLessThan(res.finalValue);
+  });
+
+  it('propagates macro targets to individual assets prioritizing Core ETFs over single stocks', () => {
+    const mkPos = (id: string, name: string, ticker: string, type: string, val: number) => ({
+      asset: {
+        id,
+        user_id: 'u1',
+        name,
+        ticker_yahoo: ticker,
+        ticker_gf: null,
+        asset_type: type,
+        quote_currency: 'EUR',
+        status: 'active' as const,
+        notes: null,
+        created_at: '',
+      },
+      quantity: 10,
+      avgCostEur: val / 10,
+      costBasisEur: val,
+      livePriceEur: val / 10,
+      priceNative: val / 10,
+      currency: 'EUR',
+      priceUpdatedAt: null,
+      marketValueEur: val,
+      unrealizedPnlEur: 0,
+      unrealizedPnlPct: 0,
+      realizedPnlEur: 0,
+      isClosed: false,
+    });
+
+    const positions = [
+      mkPos('iwda', 'iShares Core MSCI World (IWDA)', 'IWDA.AS', 'ETF', 3000),
+      mkPos('eimi', 'iShares Core MSCI EM IMI', 'EIMI.MI', 'ETF', 500),
+      mkPos('nvda', 'NVIDIA Corporation', 'NVDA', 'Azione', 400),
+    ];
+
+    const { assetTargets, missingMacroClasses } = distributeMacroTargetsToAssets(
+      { Azionario: 80, 'Oro & ETC': 20 },
+      positions,
+    );
+    expect(missingMacroClasses).toEqual([{ macroClass: 'Oro & ETC', targetPct: 20 }]);
+    // Core ETF IWDA must get the largest weight, strictly more than single stock NVDA
+    expect(assetTargets['iwda']).toBeGreaterThan(assetTargets['eimi']);
+    expect(assetTargets['iwda']).toBeGreaterThan(assetTargets['nvda']);
+    const sum = Object.values(assetTargets).reduce((a, b) => a + b, 0);
+    expect(sum).toBeCloseTo(100, 0);
+  });
+
+  it('computes personalized financial health checks', () => {
+    const pills = computeFinancialHealthCheck({
+      profile: DEFAULT_INVESTOR_PROFILE,
+      avgMonthlyExpenses: 1000,
+      avgMonthlyIncome: 2200,
+      operationalLiquidity: 6500,
+      totalLiquidity: 6500,
+      pacMonthly: 600,
+      activePositions: [],
+      macroTargets: { Azionario: 60, 'Obbligazioni & Monetario': 40 },
+    });
+    expect(pills).toHaveLength(4);
+    expect(pills.find((p) => p.id === 'emergency')?.status).toBe('ok');
+    expect(pills.find((p) => p.id === 'pac_sustain')?.status).toBe('ok');
   });
 });
 

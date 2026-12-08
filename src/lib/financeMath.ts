@@ -337,6 +337,9 @@ export interface PacProjectionPoint {
   label: string;
   contributed: number;
   value: number;
+  realValue: number;
+  pessimisticValue?: number;
+  optimisticValue?: number;
   baselineValue?: number;
   gain: number;
 }
@@ -373,6 +376,11 @@ export interface HouseMilestoneSummary {
 export interface PacSimulationResult {
   points: PacProjectionPoint[];
   finalValue: number;
+  realFinalValue: number;
+  netAfterTaxFinalValue: number;
+  estimatedTaxEur: number;
+  pessimisticFinalValue: number;
+  optimisticFinalValue: number;
   baselineFinalValue: number;
   totalContributed: number;
   totalGain: number;
@@ -381,7 +389,7 @@ export interface PacSimulationResult {
   milestoneSummaries: HouseMilestoneSummary[];
 }
 
-/** Simula la crescita composta di un PAC mensile più eventuale quota annuale (es. tredicesima) e una o più milestone personalizzabili. */
+/** Simula la crescita composta di un PAC mensile più eventuale quota annuale, milestone personalizzabili, inflazione reale, 3 scenari e stima fiscale. */
 export function simulatePacProjection(params: {
   initialCapital: number;
   monthlyContribution: number;
@@ -389,6 +397,9 @@ export function simulatePacProjection(params: {
   annualReturnPct: number;
   years: number;
   targetAmount?: number;
+  inflationPct?: number;
+  scenarioSpreadPct?: number;
+  estimatedTaxRatePct?: number;
   houseMilestone?: HouseMilestoneConfig;
   milestones?: SimulationMilestone[];
 }): PacSimulationResult {
@@ -399,14 +410,19 @@ export function simulatePacProjection(params: {
     annualReturnPct,
     years,
     targetAmount = 0,
+    inflationPct = 2.2,
+    scenarioSpreadPct = 2.0,
+    estimatedTaxRatePct = 26,
     houseMilestone,
     milestones,
   } = params;
 
   const totalMonths = Math.max(1, Math.round(years * 12));
   const monthlyRate = annualReturnPct / 100 / 12;
+  const pessMonthlyRate = Math.max(-0.05, annualReturnPct - scenarioSpreadPct) / 100 / 12;
+  const optMonthlyRate = (annualReturnPct + scenarioSpreadPct) / 100 / 12;
+  const inflAnnual = Math.max(0, inflationPct) / 100;
 
-  // Normalize milestones list (supports both new multi-milestone array and legacy single houseMilestone)
   const activeMilestones: SimulationMilestone[] = (
     milestones && milestones.length > 0
       ? milestones
@@ -430,11 +446,16 @@ export function simulatePacProjection(params: {
   const hasMilestones = activeMilestones.length > 0;
 
   let balance = Math.max(0, initialCapital);
+  let pessBalance = Math.max(0, initialCapital);
+  let optBalance = Math.max(0, initialCapital);
   let baselineBalance = Math.max(0, initialCapital);
   let contributed = Math.max(0, initialCapital);
   let currentMonthly = Math.max(0, monthlyContribution);
   let monthsToTarget: number | null = targetAmount > 0 && balance >= targetAmount ? 0 : null;
   const milestoneSummaries: HouseMilestoneSummary[] = [];
+
+  const deflate = (val: number, yrFloat: number) =>
+    inflAnnual > 0 ? val / Math.pow(1 + inflAnnual, yrFloat) : val;
 
   const points: PacProjectionPoint[] = [
     {
@@ -443,6 +464,9 @@ export function simulatePacProjection(params: {
       label: 'Oggi',
       contributed: Math.round(contributed),
       value: Math.round(balance),
+      realValue: Math.round(balance),
+      pessimisticValue: Math.round(pessBalance),
+      optimisticValue: Math.round(optBalance),
       ...(hasMilestones ? { baselineValue: Math.round(baselineBalance) } : {}),
       gain: 0,
     },
@@ -450,11 +474,15 @@ export function simulatePacProjection(params: {
 
   for (let m = 1; m <= totalMonths; m++) {
     balance = balance * (1 + monthlyRate) + currentMonthly;
+    pessBalance = pessBalance * (1 + pessMonthlyRate) + currentMonthly;
+    optBalance = optBalance * (1 + optMonthlyRate) + currentMonthly;
     baselineBalance = baselineBalance * (1 + monthlyRate) + Math.max(0, monthlyContribution);
     contributed += currentMonthly;
 
     if (m % 12 === 0 && annualExtra > 0) {
       balance += annualExtra;
+      pessBalance += annualExtra;
+      optBalance += annualExtra;
       baselineBalance += annualExtra;
       contributed += annualExtra;
     }
@@ -463,13 +491,15 @@ export function simulatePacProjection(params: {
       const dueNow = activeMilestones.filter((ms) => Math.round(ms.year * 12) === m);
       if (dueNow.length > 0 && m % 12 === 0) {
         const yr = m / 12;
-        // Emit pre-drop point right before the vertical milestone drop for pixel-exact chart alignment
         points.push({
           yearIndex: yr,
           yearFloat: yr - 0.001,
           label: `Anno ${yr} (pre)`,
           contributed: Math.round(contributed),
           value: Math.round(balance),
+          realValue: Math.round(deflate(balance, yr)),
+          pessimisticValue: Math.round(pessBalance),
+          optimisticValue: Math.round(optBalance),
           baselineValue: Math.round(baselineBalance),
           gain: Math.round(balance - contributed),
         });
@@ -478,6 +508,8 @@ export function simulatePacProjection(params: {
         const balanceBefore = balance;
         const shortfallEur = Math.max(0, ms.amountEur - balanceBefore);
         balance = Math.max(0, balanceBefore - ms.amountEur);
+        pessBalance = Math.max(0, pessBalance - ms.amountEur);
+        optBalance = Math.max(0, optBalance - ms.amountEur);
         contributed = Math.max(0, contributed - Math.min(balanceBefore, ms.amountEur));
         milestoneSummaries.push({
           id: ms.id,
@@ -508,18 +540,31 @@ export function simulatePacProjection(params: {
         label: `Anno ${yr}`,
         contributed: Math.round(contributed),
         value: Math.round(balance),
+        realValue: Math.round(deflate(balance, yr)),
+        pessimisticValue: Math.round(pessBalance),
+        optimisticValue: Math.round(optBalance),
         ...(hasMilestones ? { baselineValue: Math.round(baselineBalance) } : {}),
         gain: Math.round(balance - contributed),
       });
     }
   }
 
+  const totalGain = balance - contributed;
+  const estimatedTaxEur = totalGain > 0 ? totalGain * (Math.max(0, estimatedTaxRatePct) / 100) : 0;
+  const netAfterTaxFinalValue = balance - estimatedTaxEur;
+  const realFinalValue = deflate(balance, years);
+
   return {
     points,
     finalValue: balance,
+    realFinalValue,
+    netAfterTaxFinalValue,
+    estimatedTaxEur,
+    pessimisticFinalValue: pessBalance,
+    optimisticFinalValue: optBalance,
     baselineFinalValue: baselineBalance,
     totalContributed: contributed,
-    totalGain: balance - contributed,
+    totalGain,
     monthsToTarget,
     milestoneSummary: milestoneSummaries[0] ?? null,
     milestoneSummaries,

@@ -17,14 +17,14 @@ interface GoogleModelInfo {
   supportedGenerationMethods?: string[];
 }
 
-const SYSTEM_INSTRUCTION = `Sei il Personal Finance & Portfolio Coach integrato nell'app NW Danilo.
-Rispondi SEMPRE in italiano, in modo chiaro, concreto, sintetico e orientato all'azione (stile consulente moderno minimalista, senza muri di testo inutili).
+const SYSTEM_INSTRUCTION = `Sei il Consulente Finanziario Indipendente (Personal Finance & Portfolio Coach) integrato nell'app NW Danilo.
+Rispondi SEMPRE in italiano, in modo chiaro, concreto, personalizzato sulla persona (età, stabilità del reddito, fondo di emergenza, tolleranza al drawdown e obiettivi) e orientato all'azione.
 Regole:
 - Usa esclusivamente i numeri reali forniti nel "Contesto Portafoglio Live" qui sotto; non inventare prezzi o saldi.
-- Dai risposte pratiche e personalizzate sugli obiettivi dell'utente, sul ribilanciamento senza vendere, sul PAC mensile e sulla gestione del rischio.
-- Quando citi acronimi (XIRR, TWR, PMC, Drift), spiegali in modo semplice se utile.
-- Formatta le risposte in modo pulito con elenchi puntati brevi e cifre chiare in euro/percentuali.
-- Aggiungi una breve nota di prudenza solo quando serve, senza ripetere lunghi disclaimer legali a ogni messaggio.`;
+- Valuta sempre prima la solidità del Fondo di Emergenza e la sostenibilità del PAC rispetto al risparmio reale.
+- Dai risposte pratiche su ribilanciamento senza vendere, priorità agli ETF globali diversificati rispetto a singole azioni concentrate, e coerenza tra orizzonte e rischio.
+- Formatta le risposte in Markdown pulito con titoli brevi (###), elenchi puntati sintetici e cifre chiare in euro/percentuali.
+- Completa sempre la risposta in modo conciso (max 350 parole) senza mai lasciarla in sospeso.`;
 
 function extractVersionScore(id: string): number {
   const match = id.match(/gemini-(\d+(?:\.\d+)?)/i);
@@ -248,7 +248,7 @@ Deno.serve(async (req: Request) => {
           contents,
           generationConfig: {
             temperature: 0.45,
-            maxOutputTokens: 1500,
+            maxOutputTokens: 4096,
           },
         }),
       });

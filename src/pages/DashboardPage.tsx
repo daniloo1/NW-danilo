@@ -20,11 +20,9 @@ import {
   Camera,
   CheckCircle2,
   ChevronRight,
-  Home,
   PiggyBank,
   Star,
   Target,
-  TrendingUp,
   Wallet,
   X,
 } from 'lucide-react';
@@ -74,13 +72,9 @@ export function DashboardPage() {
     pacPlans,
     snapshots,
     totalLiquidity,
-    houseBankTotal,
     operationalLiquidityTotal,
-    houseAssetsValue,
     houseFundTotal,
     longTermValue,
-    longTermPnl,
-    longTermPnlPct,
     housePacMonthly,
     longTermPacMonthly,
     totalInvestmentsValue,
@@ -191,11 +185,7 @@ export function DashboardPage() {
   };
 
   const nwGoal = settings?.nw_goal_eur ?? 100000;
-  const houseGoal = settings?.house_goal_eur ?? 35000;
   const goalPct = nwGoal > 0 ? totalNetWorth / nwGoal : 0;
-  const housePct = houseGoal > 0 ? houseFundTotal / houseGoal : 0;
-  const houseRemaining = Math.max(0, houseGoal - houseFundTotal);
-  const houseMonthsEst = housePacMonthly > 0 && houseRemaining > 0 ? Math.ceil(houseRemaining / housePacMonthly) : null;
 
   // Average net salary for selected year (> 0)
   const salaryEntries = incomes.filter(
@@ -388,6 +378,56 @@ export function DashboardPage() {
   const liqRatio = totalNetWorth > 0 ? totalLiquidity / totalNetWorth : 0;
   const invRatio = totalNetWorth > 0 ? longTermValue / totalNetWorth : 0;
 
+  const dynamicGoalCards = useMemo(() => {
+    const goals =
+      assetGoals.length > 0
+        ? assetGoals
+        : [
+            { id: 'lt', user_id: '', slug: 'long_term', label: 'Long-Term', color: '#30D158', target_eur: null, sort_order: 0 },
+            { id: 'hs', user_id: '', slug: 'house', label: 'Fondo Casa', color: '#38bdf8', target_eur: settings?.house_goal_eur ?? 35000, sort_order: 1 },
+          ];
+    return goals.map((g) => {
+      const taggedPos = activePositions.filter(
+        (p) => (p.asset.goal_tag ?? p.asset.bucket ?? 'long_term') === g.slug,
+      );
+      const taggedBanks = bankAccounts.filter((b) => (b.goal_tag ?? b.bucket) === g.slug);
+      const assetsVal = taggedPos.reduce((a, p) => a + p.marketValueEur, 0);
+      const banksVal = taggedBanks.reduce((a, b) => a + Number(b.current_balance), 0);
+      const totalVal = assetsVal + banksVal;
+      const costVal = taggedPos.reduce((a, p) => a + p.costBasisEur, 0);
+      const pnlEur = assetsVal - costVal;
+      const pnlPct = costVal > 0 ? pnlEur / costVal : 0;
+      const posIds = new Set(taggedPos.map((p) => p.asset.id));
+      const pacMonthly = pacPlans
+        .filter((plan) => plan.is_active && posIds.has(plan.asset_id))
+        .reduce((a, plan) => a + Number(plan.monthly_amount_eur), 0);
+      const targetEur =
+        g.target_eur !== null && Number(g.target_eur) > 0
+          ? Number(g.target_eur)
+          : g.slug === 'house' && (settings?.house_goal_eur ?? 0) > 0
+          ? Number(settings?.house_goal_eur)
+          : null;
+      const progressPct = targetEur ? totalVal / targetEur : null;
+      const monthsEst =
+        targetEur && targetEur > totalVal && pacMonthly > 0
+          ? Math.ceil((targetEur - totalVal) / pacMonthly)
+          : null;
+
+      return {
+        goal: g,
+        assetsVal,
+        banksVal,
+        totalVal,
+        pnlEur,
+        pnlPct,
+        pacMonthly,
+        targetEur,
+        progressPct,
+        monthsEst,
+      };
+    });
+  }, [assetGoals, activePositions, bankAccounts, pacPlans, settings]);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -457,8 +497,8 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Top 4 Primary KPIs — Apple Minimal Dark + Sparklines */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* Top Dynamic Primary KPIs — Patrimonio Netto + User Project Categories + Liquidità Operativa */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <div className="lg-card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between text-zinc-400 text-xs font-medium">
@@ -501,77 +541,78 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="lg-card p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between text-zinc-400 text-xs font-medium">
-              <span>Fondo Casa</span>
-              <Home className="h-4 w-4 text-sky-400" />
-            </div>
-            <div className="mt-2 text-2xl font-bold text-white">
-              <EurAmount value={houseFundTotal} />
-            </div>
-            <div className="mt-1 text-[11px] text-zinc-500 lg-num privacy-blur">
-              Conti {formatEur(houseBankTotal, 0)} + Asset {formatEur(houseAssetsValue, 0)}
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="flex justify-between text-[11px] text-zinc-400 mb-1.5 lg-num">
-              <span>
-                {(housePct * 100).toFixed(1)}% su{' '}
-                <span className="privacy-blur">{formatEur(houseGoal, 0)}</span>
-              </span>
-              {houseMonthsEst !== null && (
-                <span className="text-sky-400 font-medium">~{houseMonthsEst} mesi</span>
-              )}
-            </div>
-            <div className="h-1 w-full rounded-full bg-white/[0.07] overflow-hidden">
-              <div
-                className="h-full bg-sky-400 rounded-full transition-all"
-                style={{ width: `${Math.min(100, housePct * 100)}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="lg-card p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between text-zinc-400 text-xs font-medium">
-              <span>Portafoglio Long-Term</span>
-              <TrendingUp className="h-4 w-4 text-[#30D158]" />
-            </div>
-            <div className="mt-2 flex items-end justify-between gap-2">
-              <div className="text-2xl font-bold text-white">
-                <EurAmount value={longTermValue} />
+        {dynamicGoalCards.map((card) => (
+          <div key={card.goal.id} className="lg-card p-5 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between text-zinc-400 text-xs font-medium">
+                <span className="flex items-center gap-2 truncate">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: card.goal.color }}
+                  />
+                  <span className="truncate">{card.goal.label}</span>
+                </span>
+                <span className="text-[11px] lg-num text-zinc-500">
+                  {totalNetWorth > 0 ? `${((card.totalVal / totalNetWorth) * 100).toFixed(1)}% NW` : ''}
+                </span>
               </div>
-              {nwTrendData.length > 1 && (
-                <div className="w-20 h-9 shrink-0">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={nwTrendData}>
-                      <Area
-                        type="monotone"
-                        dataKey="investments"
-                        stroke="#30D158"
-                        strokeWidth={1.75}
-                        fill="rgba(48, 209, 88, 0.14)"
-                        isAnimationActive={false}
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
+              <div className="mt-2 text-2xl font-bold text-white">
+                <EurAmount value={card.totalVal} />
+              </div>
+              {card.banksVal > 0 && card.assetsVal > 0 && (
+                <div className="mt-1 text-[11px] text-zinc-500 lg-num privacy-blur">
+                  Conti {formatEur(card.banksVal, 0)} + Asset {formatEur(card.assetsVal, 0)}
                 </div>
               )}
             </div>
+
+            {card.targetEur && card.progressPct !== null ? (
+              <div className="mt-3">
+                <div className="flex justify-between text-[11px] text-zinc-400 mb-1.5 lg-num">
+                  <span>
+                    {(card.progressPct * 100).toFixed(1)}% su{' '}
+                    <span className="privacy-blur">{formatEur(card.targetEur, 0)}</span>
+                  </span>
+                  {card.monthsEst !== null && (
+                    <span className="font-medium" style={{ color: card.goal.color }}>
+                      ~{card.monthsEst} mesi
+                    </span>
+                  )}
+                </div>
+                <div className="h-1 w-full rounded-full bg-white/[0.07] overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${Math.min(100, card.progressPct * 100)}%`,
+                      backgroundColor: card.goal.color,
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 flex items-center justify-between text-xs lg-num">
+                <span
+                  className={
+                    card.pnlEur >= 0
+                      ? 'text-[#30D158] font-semibold'
+                      : 'text-[#FF453A] font-semibold'
+                  }
+                >
+                  <span className="privacy-blur">
+                    {card.pnlEur >= 0 ? '+' : ''}
+                    {formatEur(card.pnlEur)}
+                  </span>{' '}
+                  ({formatPct(card.pnlPct)})
+                </span>
+                {card.pacMonthly > 0 && (
+                  <span className="text-zinc-400 privacy-blur">
+                    {formatEur(card.pacMonthly, 0)}/m PAC
+                  </span>
+                )}
+              </div>
+            )}
           </div>
-          <div className="mt-3 flex items-center justify-between text-xs lg-num">
-            <span className={longTermPnl >= 0 ? 'text-[#30D158] font-semibold' : 'text-[#FF453A] font-semibold'}>
-              <span className="privacy-blur">
-                {longTermPnl >= 0 ? '+' : ''}
-                {formatEur(longTermPnl)}
-              </span>{' '}
-              ({formatPct(longTermPnlPct)})
-            </span>
-            <span className="text-zinc-400 privacy-blur">{formatEur(longTermPacMonthly, 0)}/m PAC</span>
-          </div>
-        </div>
+        ))}
 
         <div className="lg-card p-5 flex flex-col justify-between">
           <div>

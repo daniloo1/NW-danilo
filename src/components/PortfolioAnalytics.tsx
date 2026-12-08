@@ -18,6 +18,7 @@ import {
   Sparkles,
   Trash2,
   TrendingUp,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
@@ -41,18 +42,25 @@ import {
   ALLOCATION_PRESETS,
   analyzePortfolioDataQuality,
   buildAntigravityBriefing,
+  computeFinancialHealthCheck,
+  DEFAULT_INVESTOR_PROFILE,
+  distributeMacroTargetsToAssets,
   estimateStrategyMetrics,
   generateDynamicAdvice,
+  isCoreDiversifiedAsset,
   JUSTETF_CATALOG,
   METRICS_GLOSSARY,
   type StrategyStyle,
 } from '../lib/portfolioAdvisor';
 import { LiquidSelect } from './LiquidSelect';
+import { ChatMarkdown } from './ChatMarkdown';
 import type {
   AdvisorMessage,
   AllocationScope,
   InvestorObjective,
+  InvestorProfile,
   RiskProfile,
+  ScopeStrategyState,
   TargetAllocationConfig,
 } from '../types/finance';
 
@@ -148,6 +156,8 @@ export function PortfolioAnalytics({
     assets,
     activePositions,
     bankAccounts,
+    expenses,
+    incomes,
     assetPrices,
     assetTransactions,
     snapshots,
@@ -155,6 +165,7 @@ export function PortfolioAnalytics({
     totalNetWorth,
     totalInvestmentsValue,
     totalLiquidity,
+    operationalLiquidityTotal,
     houseFundTotal,
     reloadAll,
   } = useFinance();
@@ -197,6 +208,14 @@ export function PortfolioAnalytics({
   );
   const [showPresets, setShowPresets] = useState(false);
   const [showJustEtf, setShowJustEtf] = useState(true);
+  const [showProfileEditor, setShowProfileEditor] = useState(false);
+  const [investorProfile, setInvestorProfile] = useState<InvestorProfile>(() => ({
+    ...DEFAULT_INVESTOR_PROFILE,
+    ...(savedCfg?.investorProfile ?? {}),
+  }));
+  const [strategiesByScope, setStrategiesByScope] = useState<Record<string, ScopeStrategyState>>(
+    () => savedCfg?.strategiesByScope ?? {},
+  );
   const allocationCardRef = useRef<HTMLDivElement | null>(null);
 
   const [macroTargets, setMacroTargets] = useState<Record<string, number>>(() => ({
@@ -435,6 +454,60 @@ export function PortfolioAnalytics({
     [macroTargets],
   );
 
+  // Personalized Financial Health Check based on real expenses, incomes, liquidity, and investorProfile
+  const healthChecks = useMemo(() => {
+    const yearPrefix = `${selectedYear}-`;
+    const yrExps = expenses.filter((e) => e.expense_date.startsWith(yearPrefix));
+    const activeExpMonths = new Set(yrExps.map((e) => e.expense_date.slice(0, 7))).size;
+    const avgMonthlyExpenses =
+      activeExpMonths > 0
+        ? yrExps.reduce((a, e) => a + Number(e.amount), 0) / activeExpMonths
+        : 900;
+
+    const yrIncs = incomes.filter((i) => i.year === selectedYear && i.entry_type === 'salary');
+    const activeIncMonths = new Set(yrIncs.map((i) => i.month)).size;
+    const avgMonthlyIncome =
+      activeIncMonths > 0
+        ? yrIncs.reduce((a, i) => a + Number(i.amount), 0) / activeIncMonths
+        : 0;
+
+    const pacMonthly = pacPlans
+      .filter((p) => p.is_active)
+      .reduce((a, p) => a + Number(p.monthly_amount_eur), 0);
+
+    return computeFinancialHealthCheck({
+      profile: investorProfile,
+      avgMonthlyExpenses,
+      avgMonthlyIncome,
+      operationalLiquidity: operationalLiquidityTotal,
+      totalLiquidity,
+      pacMonthly,
+      activePositions,
+      macroTargets,
+    });
+  }, [
+    selectedYear,
+    expenses,
+    incomes,
+    pacPlans,
+    investorProfile,
+    operationalLiquidityTotal,
+    totalLiquidity,
+    activePositions,
+    macroTargets,
+  ]);
+
+  // Missing macro classes when viewing Singoli Asset
+  const missingMacroClasses = useMemo(
+    () => distributeMacroTargetsToAssets(macroTargets, scopedPositions).missingMacroClasses,
+    [macroTargets, scopedPositions],
+  );
+
+  const posById = useMemo(
+    () => new Map(scopedPositions.map((p) => [p.asset.id, p])),
+    [scopedPositions],
+  );
+
   const dynamicAdvice = useMemo(
     () =>
       generateDynamicAdvice({
@@ -501,33 +574,108 @@ export function PortfolioAnalytics({
   const applyPreset = (presetId: string) => {
     const preset = ALLOCATION_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
-    setMode('macro');
-    setMacroTargets(adaptPresetToScope(preset.targets, includeLiquidity));
+    const adaptedMacro = adaptPresetToScope(preset.targets, includeLiquidity);
+    const { assetTargets: propagatedAssets } = distributeMacroTargetsToAssets(
+      adaptedMacro,
+      scopedPositions,
+    );
+    setMacroTargets(adaptedMacro);
+    setAssetTargets(propagatedAssets);
     setActiveStrategyLabel(preset.name);
+    setStrategiesByScope((prev) => ({
+      ...prev,
+      [scope]: {
+        riskProfile,
+        horizonYears,
+        stylePreference,
+        activeStrategyLabel: preset.name,
+        macroTargets: adaptedMacro,
+        assetTargets: propagatedAssets,
+      },
+    }));
     setShowPresets(false);
-    toast({ message: `Preset "${preset.name}" applicato`, type: 'info', durationMs: 2600 });
+    toast({
+      message: `Preset "${preset.name}" applicato su Macro-Classi e Singoli Asset`,
+      type: 'info',
+      durationMs: 2800,
+    });
   };
 
   const applyDynamicStrategy = () => {
-    setMode('macro');
+    const nextMacro = dynamicAdvice.recommendedTargets;
+    const { assetTargets: propagatedAssets } = distributeMacroTargetsToAssets(
+      nextMacro,
+      scopedPositions,
+    );
     setObjective(scope);
-    setMacroTargets(dynamicAdvice.recommendedTargets);
+    setMacroTargets(nextMacro);
+    setAssetTargets(propagatedAssets);
     setActiveStrategyLabel(dynamicAdvice.strategyTitle);
+    setStrategiesByScope((prev) => ({
+      ...prev,
+      [scope]: {
+        riskProfile,
+        horizonYears,
+        stylePreference,
+        activeStrategyLabel: dynamicAdvice.strategyTitle,
+        macroTargets: nextMacro,
+        assetTargets: propagatedAssets,
+      },
+    }));
     setShowPresets(false);
     toast({
-      message: `Pesi ideali applicati (${dynamicAdvice.strategyTitle})`,
+      message: `Pesi ideali applicati su Macro-Classi e Singoli Asset`,
       type: 'success',
       durationMs: 3000,
     });
   };
 
   const handleScopeChange = (nextScope: AllocationScope) => {
+    // Save current scope strategy state before switching
+    const updatedMap: Record<string, ScopeStrategyState> = {
+      ...strategiesByScope,
+      [scope]: {
+        riskProfile,
+        horizonYears,
+        stylePreference,
+        activeStrategyLabel: activeStrategyLabel || undefined,
+        macroTargets,
+        assetTargets,
+      },
+    };
+    setStrategiesByScope(updatedMap);
     setScope(nextScope);
     setObjective(nextScope);
-    if (mode === 'macro') {
-      setMacroTargets((prev) =>
-        adaptPresetToScope(prev, nextScope === 'total' || nextScope === 'house'),
-      );
+
+    const nextPositions =
+      nextScope === 'total'
+        ? activePositions
+        : activePositions.filter(
+            (p) => (p.asset.goal_tag ?? p.asset.bucket ?? 'long_term') === nextScope,
+          );
+    const nextLiq =
+      nextScope === 'total'
+        ? totalLiquidity
+        : bankAccounts
+            .filter((b) => (b.goal_tag ?? b.bucket) === nextScope)
+            .reduce((acc, b) => acc + Number(b.current_balance), 0);
+    const nextIncLiq = nextScope === 'total' || nextScope === 'house' || nextLiq > 0;
+
+    const savedForNext = updatedMap[nextScope];
+    if (savedForNext) {
+      setRiskProfile(savedForNext.riskProfile);
+      setHorizonInput(String(savedForNext.horizonYears));
+      if (savedForNext.stylePreference) {
+        setStylePreference(savedForNext.stylePreference as StrategyStyle);
+      }
+      setActiveStrategyLabel(savedForNext.activeStrategyLabel ?? '');
+      setMacroTargets(savedForNext.macroTargets);
+      setAssetTargets(savedForNext.assetTargets);
+    } else {
+      const adapted = adaptPresetToScope(macroTargets, nextIncLiq);
+      const { assetTargets: propagated } = distributeMacroTargetsToAssets(adapted, nextPositions);
+      setMacroTargets(adapted);
+      setAssetTargets(propagated);
     }
   };
 
@@ -569,6 +717,17 @@ export function PortfolioAnalytics({
     if (!userId) return;
     setSavingTargets(true);
     try {
+      const nextStrategiesByScope: Record<string, ScopeStrategyState> = {
+        ...strategiesByScope,
+        [scope]: {
+          riskProfile,
+          horizonYears,
+          stylePreference,
+          activeStrategyLabel: activeStrategyLabel || undefined,
+          macroTargets,
+          assetTargets,
+        },
+      };
       const payload: TargetAllocationConfig = {
         mode,
         scope,
@@ -578,6 +737,8 @@ export function PortfolioAnalytics({
         activeStrategyLabel: activeStrategyLabel || undefined,
         macroTargets,
         assetTargets,
+        investorProfile,
+        strategiesByScope: nextStrategiesByScope,
       };
       const { error } = await supabase.from('user_settings').upsert({
         user_id: userId,
@@ -612,6 +773,8 @@ export function PortfolioAnalytics({
         objectiveLabel: activeScopeLabel,
         riskProfile,
         horizonYears,
+        investorProfile,
+        healthChecks,
         scope,
         totalNetWorth,
         totalLiquidity,
@@ -632,6 +795,8 @@ export function PortfolioAnalytics({
       activeScopeLabel,
       riskProfile,
       horizonYears,
+      investorProfile,
+      healthChecks,
       scope,
       totalNetWorth,
       totalLiquidity,
@@ -974,6 +1139,144 @@ export function PortfolioAnalytics({
 
       {showTop && (
       <>
+      {/* 1b. Profilo Personale & Check Salute Finanziaria */}
+      <div className="lg-card p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-white flex items-center gap-2">
+              <UserCheck className="h-4 w-4 text-[#30D158]" />
+              Profilo Personale &amp; Check Salute Finanziaria
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Età {investorProfile.age} anni • Reddito {investorProfile.incomeStability} • Emergenza target {investorProfile.emergencyMonthsTarget} mesi • Max drawdown -{investorProfile.maxDrawdownComfort}%
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowProfileEditor((v) => !v)}
+            className="lg-btn lg-btn-secondary h-8 px-3 text-xs shrink-0"
+          >
+            {showProfileEditor ? 'Chiudi Profilo' : 'Personalizza Profilo'}
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${showProfileEditor ? 'rotate-180' : ''}`}
+            />
+          </button>
+        </div>
+
+        {showProfileEditor && (
+          <div className="lg-card-nested p-4 grid grid-cols-2 lg:grid-cols-4 gap-3 lg-animate-pop">
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Età (anni)</label>
+              <input
+                type="number"
+                min={18}
+                max={85}
+                value={investorProfile.age}
+                onChange={(e) =>
+                  setInvestorProfile((p) => ({
+                    ...p,
+                    age: Math.max(18, Math.min(85, Number(e.target.value) || 28)),
+                  }))
+                }
+                className="lg-input w-full h-9 px-3 text-xs lg-num"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Stabilità Reddito</label>
+              <LiquidSelect
+                value={investorProfile.incomeStability}
+                onChange={(v) =>
+                  setInvestorProfile((p) => ({
+                    ...p,
+                    incomeStability: v as InvestorProfile['incomeStability'],
+                  }))
+                }
+                size="xs"
+                options={[
+                  { value: 'fisso', label: 'Dipendente / Fisso' },
+                  { value: 'misto', label: 'Misto / Bonus' },
+                  { value: 'variabile', label: 'P.IVA / Variabile' },
+                ]}
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Mesi Emergenza Target</label>
+              <input
+                type="number"
+                min={1}
+                max={24}
+                value={investorProfile.emergencyMonthsTarget}
+                onChange={(e) =>
+                  setInvestorProfile((p) => ({
+                    ...p,
+                    emergencyMonthsTarget: Math.max(1, Math.min(24, Number(e.target.value) || 6)),
+                  }))
+                }
+                className="lg-input w-full h-9 px-3 text-xs lg-num"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-zinc-400 mb-1">Calo Max Sopportabile</label>
+              <LiquidSelect
+                value={String(investorProfile.maxDrawdownComfort)}
+                onChange={(v) =>
+                  setInvestorProfile((p) => ({
+                    ...p,
+                    maxDrawdownComfort: Number(v) as InvestorProfile['maxDrawdownComfort'],
+                  }))
+                }
+                size="xs"
+                options={[
+                  { value: '10', label: 'Prudente (max -10%)' },
+                  { value: '20', label: 'Equilibrato (max -20%)' },
+                  { value: '35', label: 'Aggressivo (max -35%)' },
+                ]}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {healthChecks.map((hc) => (
+            <div
+              key={hc.id}
+              className={`rounded-2xl border p-3.5 space-y-1 ${
+                hc.status === 'ok'
+                  ? 'border-[#30D158]/25 bg-[#30D158]/[0.05]'
+                  : hc.status === 'warning'
+                  ? 'border-amber-500/30 bg-amber-500/[0.06]'
+                  : 'border-[#FF453A]/30 bg-[#FF453A]/[0.06]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-zinc-300">{hc.label}</span>
+                <span
+                  className={`h-2 w-2 rounded-full shrink-0 ${
+                    hc.status === 'ok'
+                      ? 'bg-[#30D158]'
+                      : hc.status === 'warning'
+                      ? 'bg-amber-400'
+                      : 'bg-[#FF453A]'
+                  }`}
+                />
+              </div>
+              <div
+                className={`text-sm font-bold lg-num ${
+                  hc.status === 'ok'
+                    ? 'text-[#30D158]'
+                    : hc.status === 'warning'
+                    ? 'text-amber-300'
+                    : 'text-[#FF453A]'
+                }`}
+              >
+                {hc.value}
+              </div>
+              <p className="text-[11px] text-zinc-400 leading-relaxed">{hc.advice}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* 2. Asset Allocation, Integrated Strategy Builder & Risk-Colored Presets */}
       <div ref={allocationCardRef} className="lg-card p-5 space-y-5 scroll-mt-6">
         {/* Tier 1: Title + Primary / Secondary Actions */}
@@ -1354,20 +1657,52 @@ export function PortfolioAnalytics({
           </div>
         </div>
 
+        {/* Missing Macro-Classes Notice in Singoli Asset View */}
+        {mode === 'asset' && missingMacroClasses.length > 0 && (
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-2.5 text-xs text-amber-200 flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold text-white">
+                Macro-classi previste dalla strategia non ancora presenti in {activeScopeLabel}:{' '}
+              </span>
+              {missingMacroClasses.map((m) => `${m.macroClass} (${m.targetPct}%)`).join(' • ')}.
+              <span className="text-zinc-300">
+                {' '}I pesi qui sotto sono stati ripartiti sui tuoi strumenti esistenti dando priorità agli ETF globali diversificati.
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Allocation Rows */}
         <div className="space-y-3">
           {rebalancePlan.map((row) => {
             const isUnderweight = row.driftPct < -0.5;
             const isOverweight = row.driftPct > 0.5;
+            const matchedPos = mode === 'asset' ? posById.get(row.id) : undefined;
+            const estQuotes =
+              matchedPos && matchedPos.livePriceEur > 0 && row.suggestedDepositEur >= 1
+                ? row.suggestedDepositEur / matchedPos.livePriceEur
+                : null;
             return (
               <div key={row.id} className="lg-card-nested p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
                     <span
                       className="h-2.5 w-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: row.color }}
                     />
                     <span className="font-semibold text-white text-sm truncate">{row.label}</span>
+                    {matchedPos && (
+                      <span
+                        className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
+                          isCoreDiversifiedAsset(matchedPos.asset)
+                            ? 'bg-[#30D158]/15 text-[#30D158]'
+                            : 'bg-amber-500/15 text-amber-300'
+                        }`}
+                      >
+                        {isCoreDiversifiedAsset(matchedPos.asset) ? 'Core ETF' : 'Satellite'}
+                      </span>
+                    )}
                     <span className="text-xs text-zinc-400 lg-num privacy-blur">
                       ({formatEur(row.currentValueEur, 0)})
                     </span>
@@ -1428,8 +1763,13 @@ export function PortfolioAnalytics({
                   <div className="flex items-center justify-between text-xs pt-0.5">
                     <span className="text-zinc-400">Versamento consigliato:</span>
                     {row.suggestedDepositEur >= 1 ? (
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#30D158] lg-num">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#30D158] lg-num flex-wrap justify-end">
                         <span className="privacy-blur">+{formatEur(row.suggestedDepositEur, 0)}</span>
+                        {estQuotes !== null && (
+                          <span className="text-[11px] font-medium text-sky-300">
+                            (~{estQuotes >= 1 ? estQuotes.toFixed(1) : estQuotes.toFixed(3)} quote)
+                          </span>
+                        )}
                         <ArrowRight className="h-3 w-3 text-zinc-500" />
                         <span className="text-zinc-300 font-normal">
                           nuovo peso {row.projectedPct.toFixed(1)}%
@@ -1813,13 +2153,17 @@ export function PortfolioAnalytics({
                 className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[88%] rounded-2xl px-4 py-3 text-xs sm:text-[13px] leading-relaxed ${
                     msg.role === 'user'
-                      ? 'bg-white text-zinc-950 font-medium rounded-br-sm'
+                      ? 'bg-white text-zinc-950 font-medium rounded-br-sm whitespace-pre-wrap'
                       : 'lg-card-nested text-zinc-200 rounded-bl-sm'
                   }`}
                 >
-                  {msg.content}
+                  {msg.role === 'assistant' ? (
+                    <ChatMarkdown content={msg.content} />
+                  ) : (
+                    msg.content
+                  )}
                 </div>
               </div>
             ))

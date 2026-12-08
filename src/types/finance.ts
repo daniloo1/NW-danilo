@@ -15,6 +15,22 @@ export type AllocationScope = string;
 export type InvestorObjective = string;
 export type RiskProfile = 'prudente' | 'bilanciato' | 'dinamico';
 
+export interface InvestorProfile {
+  age: number;
+  incomeStability: 'fisso' | 'misto' | 'variabile';
+  emergencyMonthsTarget: number;
+  maxDrawdownComfort: 10 | 20 | 35;
+}
+
+export interface ScopeStrategyState {
+  riskProfile: RiskProfile;
+  horizonYears: number;
+  stylePreference?: string;
+  activeStrategyLabel?: string;
+  macroTargets: Record<string, number>;
+  assetTargets: Record<string, number>;
+}
+
 export interface TargetAllocationConfig {
   mode: 'macro' | 'asset';
   scope?: AllocationScope;
@@ -24,6 +40,8 @@ export interface TargetAllocationConfig {
   activeStrategyLabel?: string;
   macroTargets: Record<string, number>;
   assetTargets: Record<string, number>;
+  investorProfile?: InvestorProfile;
+  strategiesByScope?: Record<string, ScopeStrategyState>;
 }
 
 export interface AdvisorMessage {

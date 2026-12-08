@@ -163,6 +163,8 @@ export function PacSimulator() {
   const [annualReturnPct, setAnnualReturnPct] = useState<string>(actualDefaults.rate);
   const [years, setYears] = useState<number>(actualDefaults.yrs);
   const [targetAmount, setTargetAmount] = useState<string>(String(actualDefaults.target));
+  const [showRealValue, setShowRealValue] = useState<boolean>(false);
+  const [showScenarios, setShowScenarios] = useState<boolean>(true);
 
   // Scalable Multi-Milestone Planner
   const [milestones, setMilestones] = useState<MilestoneDraft[]>(() =>
@@ -269,9 +271,21 @@ export function PacSimulator() {
         annualReturnPct: parseFloat(annualReturnPct) || 0,
         years,
         targetAmount: parseFloat(targetAmount) || 0,
+        inflationPct: 2.2,
+        scenarioSpreadPct: 2.0,
+        estimatedTaxRatePct: preset === 'house' ? 13 : 26,
         milestones: normalizedMilestones,
       }),
-    [initialCapital, monthlyPac, annualExtra, annualReturnPct, years, targetAmount, normalizedMilestones],
+    [
+      initialCapital,
+      monthlyPac,
+      annualExtra,
+      annualReturnPct,
+      years,
+      targetAmount,
+      preset,
+      normalizedMilestones,
+    ],
   );
 
   return (
@@ -624,15 +638,51 @@ export function PacSimulator() {
           )}
         </div>
 
-        {/* Result KPIs */}
+        {/* Result KPIs + Consulting Toggles */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowRealValue((v) => !v)}
+              className={`h-8 px-3 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                showRealValue
+                  ? 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+                  : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white'
+              }`}
+            >
+              {showRealValue ? '✓ Potere d’acquisto reale (-2,2%/a)' : 'Valore Nominale (attiva netto inflazione)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowScenarios((v) => !v)}
+              className={`h-8 px-3 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                showScenarios
+                  ? 'bg-purple-500/20 border-purple-400/40 text-purple-200'
+                  : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white'
+              }`}
+            >
+              {showScenarios ? '✓ 3 Scenari (-2% / Base / +2%)' : 'Mostra 3 Scenari'}
+            </button>
+          </div>
+          <div className="text-[11px] text-zinc-400 lg-num privacy-blur">
+            Netto tasse stimato ({preset === 'house' ? '~13%' : '26%'}):{' '}
+            <strong className="text-zinc-200">{formatEur(sim.netAfterTaxFinalValue, 0)}</strong>
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="lg-card-nested p-3.5">
             <div className="text-[11px] text-zinc-400">
-              Valore Finale ({years} anni{hasActiveMilestones ? ', con milestone' : ''})
+              {showRealValue ? 'Valore Reale Oggi' : 'Valore Finale'} ({years} anni)
             </div>
             <div className="text-lg font-bold text-white lg-num privacy-blur mt-0.5">
-              {formatEur(sim.finalValue, 0)}
+              {formatEur(showRealValue ? sim.realFinalValue : sim.finalValue, 0)}
             </div>
+            {showScenarios && !showRealValue && (
+              <div className="text-[10px] text-zinc-500 lg-num privacy-blur mt-0.5">
+                Range: {formatEur(sim.pessimisticFinalValue, 0)} – {formatEur(sim.optimisticFinalValue, 0)}
+              </div>
+            )}
           </div>
           <div className="lg-card-nested p-3.5">
             <div className="text-[11px] text-zinc-400">Capitale Netto Versato</div>
@@ -719,6 +769,28 @@ export function PacSimulator() {
                   }}
                 />
               ))}
+              {showScenarios && !showRealValue && (
+                <>
+                  <Area
+                    type="linear"
+                    dataKey="optimisticValue"
+                    name="Scenario Ottimistico (+2%)"
+                    stroke="#a855f7"
+                    strokeDasharray="3 3"
+                    strokeWidth={1.25}
+                    fill="transparent"
+                  />
+                  <Area
+                    type="linear"
+                    dataKey="pessimisticValue"
+                    name="Scenario Prudente (-2%)"
+                    stroke="#f59e0b"
+                    strokeDasharray="3 3"
+                    strokeWidth={1.25}
+                    fill="transparent"
+                  />
+                </>
+              )}
               {hasActiveMilestones && (
                 <Area
                   type="linear"
@@ -732,8 +804,14 @@ export function PacSimulator() {
               )}
               <Area
                 type="linear"
-                dataKey="value"
-                name={hasActiveMilestones ? 'Con Milestone' : 'Valore Stimato'}
+                dataKey={showRealValue ? 'realValue' : 'value'}
+                name={
+                  showRealValue
+                    ? 'Valore Reale (netto infl.)'
+                    : hasActiveMilestones
+                    ? 'Con Milestone (Base)'
+                    : 'Valore Stimato (Base)'
+                }
                 stroke="#30D158"
                 strokeWidth={2.5}
                 fill="url(#simValGrad)"
