@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   ArrowRight,
   BookOpen,
+  Check,
   ChevronDown,
   Cloud,
   CloudOff,
@@ -331,8 +332,14 @@ export function PortfolioAnalytics({
   // Raw input drafts so user can freely delete digits in target % fields
   const [targetDrafts, setTargetDrafts] = useState<Record<string, string>>({});
 
-  // Cloud Auto-Save Status
+  // Manual Cloud Save Status (no background auto-save — saves only on explicit user confirmation)
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<'saved' | 'saving' | 'error'>('saved');
+
+  const markDirty = useCallback(() => {
+    setHasUnsavedChanges(true);
+    setCloudStatus((prev) => (prev === 'error' ? 'saved' : prev));
+  }, []);
 
   // Glossary modal
   const [glossaryOpen, setGlossaryOpen] = useState(false);
@@ -610,46 +617,34 @@ export function PortfolioAnalytics({
     investorProfile,
   ]);
 
-  const serializedPayload = useMemo(() => JSON.stringify(cloudPayload), [cloudPayload]);
-  const lastSavedJsonRef = useRef<string | null>(null);
-
-  const persistToCloud = useCallback(
-    async (payloadToSave: TargetAllocationConfig, hash: string) => {
-      if (!userId) return;
-      setCloudStatus('saving');
-      try {
-        const { error } = await supabase.from('user_settings').upsert({
-          user_id: userId,
-          nw_goal_eur: nwGoal,
-          house_goal_eur: houseGoal,
-          target_allocation_json: payloadToSave,
-          updated_at: new Date().toISOString(),
-        });
-        if (error) throw error;
-        lastSavedJsonRef.current = hash;
-        setCloudStatus('saved');
-      } catch {
-        setCloudStatus('error');
-      }
-    },
-    [userId, nwGoal, houseGoal],
-  );
-
-  useEffect(() => {
-    if (!showTop || !userId) return;
-    if (lastSavedJsonRef.current === null) {
-      // Establish baseline on initial mount without triggering redundant DB write
-      lastSavedJsonRef.current = serializedPayload;
-      return;
-    }
-    if (serializedPayload === lastSavedJsonRef.current) return;
-
+  const handleConfirmSave = useCallback(async () => {
+    if (!userId || (!hasUnsavedChanges && cloudStatus !== 'error')) return;
     setCloudStatus('saving');
-    const timer = window.setTimeout(() => {
-      void persistToCloud(cloudPayload, serializedPayload);
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, [showTop, userId, serializedPayload, cloudPayload, persistToCloud]);
+    try {
+      const { error } = await supabase.from('user_settings').upsert({
+        user_id: userId,
+        nw_goal_eur: nwGoal,
+        house_goal_eur: houseGoal,
+        target_allocation_json: cloudPayload,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) throw error;
+      setHasUnsavedChanges(false);
+      setCloudStatus('saved');
+      toast({
+        message: 'Strategia e profilo salvati sul Cloud',
+        type: 'success',
+        durationMs: 2600,
+      });
+    } catch {
+      setCloudStatus('error');
+      toast({
+        message: 'Errore nel salvataggio Cloud. Riprova.',
+        type: 'error',
+        durationMs: 3200,
+      });
+    }
+  }, [userId, hasUnsavedChanges, cloudStatus, nwGoal, houseGoal, cloudPayload, toast]);
 
   // Performance for selectedYear & Full History XIRR (MWR) + TWR
   const perf = useMemo(
@@ -927,6 +922,7 @@ export function PortfolioAnalytics({
     setAllocationSource('profile');
     setTargetDrafts({});
     setExtraVisibleMacros([]);
+    markDirty();
   };
 
   const handleToggleDiversifier = (id: DiversifierOption) => {
@@ -935,6 +931,7 @@ export function PortfolioAnalytics({
     );
     setAllocationSource('profile');
     setTargetDrafts({});
+    markDirty();
   };
 
   const handleApplyArchetype = (archetypeId: string) => {
@@ -945,10 +942,11 @@ export function PortfolioAnalytics({
     setEnabledDiversifiers(arch.diversifiers);
     setAllocationSource('profile');
     setTargetDrafts({});
+    markDirty();
     toast({
-      message: `Archetipo "${arch.name}" applicato in tempo reale`,
+      message: `Archetipo "${arch.name}" applicato in anteprima — premi Conferma e Salva per salvare`,
       type: 'info',
-      durationMs: 2400,
+      durationMs: 2600,
     });
   };
 
@@ -969,9 +967,10 @@ export function PortfolioAnalytics({
     setTargetDrafts({});
     setExtraVisibleMacros([]);
     setShowPresets(false);
+    markDirty();
     toast({
-      message: `Preset "${preset.name}" applicato su Macro-Classi e Singoli Asset`,
-      type: 'success',
+      message: `Preset "${preset.name}" applicato in anteprima — premi Conferma e Salva per salvare`,
+      type: 'info',
       durationMs: 2600,
     });
   };
@@ -1000,6 +999,7 @@ export function PortfolioAnalytics({
       setAllocationSource('manual');
       setActiveStrategyLabel('Personalizzata');
     }
+    markDirty();
   };
 
   const handleTargetInputBlur = (id: string) => {
@@ -1047,6 +1047,7 @@ export function PortfolioAnalytics({
       setManualAssetTargets(next);
       setAllocationSource('manual');
     }
+    markDirty();
   };
 
   const handleScopeSelectFallback = (nextScope: AllocationScope) => {
@@ -1191,37 +1192,39 @@ export function PortfolioAnalytics({
                   />
                 </button>
 
-                {/* Auto-Save Cloud Status Pill (Replaces confusing "Salva Strategia" button) */}
+                {/* Manual Cloud Confirmation Save Button / Status */}
                 {cloudStatus === 'error' ? (
                   <button
                     type="button"
-                    onClick={() => void persistToCloud(cloudPayload, serializedPayload)}
+                    onClick={() => void handleConfirmSave()}
                     className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold bg-[#FF453A]/15 border border-[#FF453A]/35 text-[#FF453A] hover:bg-[#FF453A]/25 transition cursor-pointer"
                     title="Errore di sincronizzazione cloud: clicca per riprovare"
                   >
                     <CloudOff className="h-3.5 w-3.5" />
-                    Riprova Cloud
+                    Riprova Salvataggio
+                  </button>
+                ) : cloudStatus === 'saving' ? (
+                  <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium border bg-white/[0.05] border-white/15 text-zinc-300 select-none">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Salvataggio...
+                  </span>
+                ) : hasUnsavedChanges ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmSave()}
+                    className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-xl text-xs font-semibold bg-[#30D158] hover:bg-[#28bd4d] text-black shadow-sm transition cursor-pointer"
+                    title="Conferma e salva sul Cloud tutte le modifiche fatte alla strategia e al profilo"
+                  >
+                    <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                    Conferma e Salva
                   </button>
                 ) : (
                   <span
-                    title="Auto-Save attivo: profilo personale e strategie di ogni progetto sono salvati automaticamente sul tuo account cloud (sincronizzati tra desktop e iPhone)."
-                    className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium border select-none ${
-                      cloudStatus === 'saving'
-                        ? 'bg-white/[0.05] border-white/15 text-zinc-300'
-                        : 'bg-[#30D158]/10 border-[#30D158]/25 text-[#30D158]'
-                    }`}
+                    title="Nessuna modifica in sospeso: la strategia è sincronizzata sul tuo account Cloud."
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium border select-none bg-[#30D158]/10 border-[#30D158]/25 text-[#30D158]"
                   >
-                    {cloudStatus === 'saving' ? (
-                      <>
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        Salvataggio...
-                      </>
-                    ) : (
-                      <>
-                        <Cloud className="h-3.5 w-3.5" />
-                        Salvato Cloud
-                      </>
-                    )}
+                    <Cloud className="h-3.5 w-3.5" />
+                    Salvato Cloud
                   </span>
                 )}
               </div>
@@ -1325,6 +1328,7 @@ export function PortfolioAnalytics({
                       onClick={() => {
                         setConfiguratorMode('simple');
                         setAllocationSource('profile');
+                        markDirty();
                       }}
                       className={`lg-segmented-btn !py-1 !px-2.5 !text-[11px] ${
                         configuratorMode === 'simple'
@@ -1339,6 +1343,7 @@ export function PortfolioAnalytics({
                       onClick={() => {
                         setConfiguratorMode('advanced');
                         setAllocationSource('profile');
+                        markDirty();
                       }}
                       className={`lg-segmented-btn !py-1 !px-2.5 !text-[11px] ${
                         configuratorMode === 'advanced'
@@ -1404,6 +1409,7 @@ export function PortfolioAnalytics({
                         onChange={(e) => {
                           setHorizonInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 2));
                           setAllocationSource('profile');
+                          markDirty();
                         }}
                         onBlur={() => {
                           const p = parseInt(horizonInput, 10);
@@ -1422,6 +1428,7 @@ export function PortfolioAnalytics({
                     onChange={(e) => {
                       setHorizonInput(e.target.value);
                       setAllocationSource('profile');
+                      markDirty();
                     }}
                     className="w-full accent-zinc-200 cursor-pointer"
                   />
@@ -1494,6 +1501,7 @@ export function PortfolioAnalytics({
                       onClick={() => {
                         setConfiguratorMode('advanced');
                         setAllocationSource('profile');
+                        markDirty();
                       }}
                       className="w-full rounded-xl border border-purple-500/30 bg-purple-500/[0.08] hover:bg-purple-500/[0.14] px-3 py-2.5 text-left transition cursor-pointer flex items-center justify-between gap-2"
                     >
@@ -1526,6 +1534,7 @@ export function PortfolioAnalytics({
                           onChange={(e) => {
                             setAgeInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 2));
                             setAllocationSource('profile');
+                            markDirty();
                           }}
                           onBlur={() => {
                             const n = parseInt(ageInput, 10);
@@ -1550,6 +1559,7 @@ export function PortfolioAnalytics({
                           onChange={(e) => {
                             setEmergencyInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 2));
                             setAllocationSource('profile');
+                            markDirty();
                           }}
                           onBlur={() => {
                             const n = parseInt(emergencyInput, 10);
@@ -1571,6 +1581,7 @@ export function PortfolioAnalytics({
                           onChange={(v) => {
                             setIncomeStability(v as InvestorProfile['incomeStability']);
                             setAllocationSource('profile');
+                            markDirty();
                           }}
                           size="xs"
                           options={[
@@ -1590,6 +1601,7 @@ export function PortfolioAnalytics({
                           onChange={(v) => {
                             setDebtBurden(v as NonNullable<InvestorProfile['debtBurden']>);
                             setAllocationSource('profile');
+                            markDirty();
                           }}
                           size="xs"
                           options={[
@@ -1609,6 +1621,7 @@ export function PortfolioAnalytics({
                           onChange={(v) => {
                             setFamilyStatus(v as NonNullable<InvestorProfile['familyStatus']>);
                             setAllocationSource('profile');
+                            markDirty();
                           }}
                           size="xs"
                           options={[
@@ -1628,6 +1641,7 @@ export function PortfolioAnalytics({
                           onChange={(v) => {
                             setHousingStatus(v as NonNullable<InvestorProfile['housingStatus']>);
                             setAllocationSource('profile');
+                            markDirty();
                           }}
                           size="xs"
                           options={[
@@ -1647,6 +1661,7 @@ export function PortfolioAnalytics({
                           onChange={(v) => {
                             setHasPensionFund(v === 'yes');
                             setAllocationSource('profile');
+                            markDirty();
                           }}
                           size="xs"
                           options={[
@@ -1667,6 +1682,7 @@ export function PortfolioAnalytics({
                               v as NonNullable<InvestorProfile['experienceLevel']>,
                             );
                             setAllocationSource('profile');
+                            markDirty();
                           }}
                           size="xs"
                           options={[
@@ -1688,6 +1704,7 @@ export function PortfolioAnalytics({
                               Number(v) as InvestorProfile['maxDrawdownComfort'],
                             );
                             setAllocationSource('profile');
+                            markDirty();
                           }}
                           size="xs"
                           options={[
@@ -2168,6 +2185,36 @@ export function PortfolioAnalytics({
                 )}
               </div>
             </div>
+
+            {/* General Confirmation Bar (appears ONLY when user has unsaved edits) */}
+            {hasUnsavedChanges && (
+              <div className="rounded-2xl border border-[#30D158]/35 bg-[#30D158]/[0.07] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 lg-animate-pop">
+                <div className="flex items-center gap-2.5 text-xs text-zinc-200">
+                  <span className="h-2 w-2 rounded-full bg-amber-400 shrink-0" />
+                  <span>
+                    Hai modifiche in anteprima alla strategia. Conferma per salvare tutto sul Cloud.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={cloudStatus === 'saving'}
+                  onClick={() => void handleConfirmSave()}
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-xl text-xs font-semibold bg-[#30D158] hover:bg-[#28bd4d] disabled:opacity-60 text-black shadow-sm transition cursor-pointer shrink-0"
+                >
+                  {cloudStatus === 'saving' ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Salvataggio...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                      Conferma e Salva Tutto
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
 
             {/* Collapsible JustETF Drawer (Closed by default to keep page super clean!) */}
             <div className="pt-3 border-t border-white/[0.07]">
