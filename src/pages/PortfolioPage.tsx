@@ -13,9 +13,11 @@ import {
   X,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { lookupYahooTicker, supabase } from '../lib/supabase';
 import { calculateSellPreview, formatEur, formatPct, formatQty } from '../lib/financeMath';
 import { PacSimulator } from '../components/PacSimulator';
+import { PortfolioAnalytics } from '../components/PortfolioAnalytics';
 import { LiquidSelect } from '../components/LiquidSelect';
 import { EurAmount } from '../components/EurAmount';
 import type { AssetBucket, BankBucket, ComputedPosition } from '../types/finance';
@@ -38,9 +40,10 @@ export function PortfolioPage() {
     reloadAll,
     toggleAssetFavorite,
   } = useFinance();
+  const { toast, confirmDialog } = useFeedback();
 
-  const [tab, setTab] = useState<'active' | 'closed' | 'log' | 'liquidity' | 'simulator'>('active');
-  const [logFilterYear, setLogFilterYear] = useState<string>('ALL');
+  const [tab, setTab] = useState<'active' | 'closed' | 'log' | 'liquidity' | 'analytics' | 'simulator'>('active');
+  const [logFilterYear, setLogFilterYear] = useState<string>('2026');
   const [logFilterMonth, setLogFilterMonth] = useState<string>('ALL');
 
   // Add New Asset Modal
@@ -202,7 +205,7 @@ export function PortfolioPage() {
       .select()
       .single();
     if (error) {
-      alert(error.message);
+      toast({ message: error.message, type: 'error' });
       return;
     }
     if (lookupPreview && created) {
@@ -314,7 +317,14 @@ export function PortfolioPage() {
   };
 
   const handleDeleteTx = async (txId: string, assetId: string) => {
-    if (!confirm('Eliminare questo movimento dal registro?')) return;
+    const targetTx = assetTransactions.find((t) => t.id === txId);
+    const ok = await confirmDialog({
+      title: 'Elimina movimento',
+      message: 'Vuoi eliminare questo movimento dal registro del portafoglio?',
+      confirmLabel: 'Elimina',
+      destructive: true,
+    });
+    if (!ok) return;
     await supabase.from('asset_transactions').delete().eq('id', txId);
     // Re-evaluate whether asset still has positive quantity after deletion
     const remaining = assetTransactions.filter((t) => t.id !== txId && t.asset_id === assetId);
@@ -327,6 +337,29 @@ export function PortfolioPage() {
       .update({ status: netQty > 1e-8 ? 'active' : 'closed' })
       .eq('id', assetId);
     await reloadAll();
+
+    if (targetTx && userId) {
+      toast({
+        message: 'Movimento eliminato dal registro',
+        type: 'info',
+        onUndo: async () => {
+          await supabase.from('asset_transactions').insert({
+            user_id: userId,
+            asset_id: targetTx.asset_id,
+            tx_date: targetTx.tx_date,
+            tx_type: targetTx.tx_type,
+            tag: targetTx.tag,
+            quantity: targetTx.quantity,
+            unit_price_eur: targetTx.unit_price_eur,
+            total_amount_eur: targetTx.total_amount_eur,
+            realized_pnl_eur: targetTx.realized_pnl_eur,
+            notes: targetTx.notes,
+          });
+          await supabase.from('assets').update({ status: 'active' }).eq('id', targetTx.asset_id);
+          await reloadAll();
+        },
+      });
+    }
   };
 
   const handleToggleAssetBucket = async (assetId: string, nextBucket: AssetBucket) => {
@@ -517,6 +550,7 @@ export function PortfolioPage() {
           { id: 'closed', label: `Chiuse (${closedPositions.length})` },
           { id: 'log', label: `Movimenti (${assetTransactions.length})` },
           { id: 'liquidity', label: 'Liquidità & PAC' },
+          { id: 'analytics', label: 'Analisi & Target' },
           { id: 'simulator', label: 'Simulatore PAC' },
         ].map((t) => (
           <button
@@ -1318,6 +1352,7 @@ export function PortfolioPage() {
         </div>
       )}
 
+      {tab === 'analytics' && <PortfolioAnalytics />}
       {tab === 'simulator' && <PacSimulator />}
 
       {/* Modal: Add New Asset */}

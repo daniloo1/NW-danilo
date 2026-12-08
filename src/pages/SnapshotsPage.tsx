@@ -14,9 +14,11 @@ import {
 } from 'recharts';
 import { Camera, Trash2 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { supabase } from '../lib/supabase';
-import { formatEur, formatMonthYearLabel } from '../lib/financeMath';
+import { formatEur, formatMonthYearLabel, formatPct } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
+import { EurAmount } from '../components/EurAmount';
 
 export function SnapshotsPage() {
   const {
@@ -29,9 +31,10 @@ export function SnapshotsPage() {
     totalInvestmentsCost,
     reloadAll,
   } = useFinance();
+  const { toast, confirmDialog } = useFeedback();
 
   const [targetMonth, setTargetMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [filterYear, setFilterYear] = useState<string>('ALL');
+  const [filterYear, setFilterYear] = useState<string>('2026');
   const [barMode, setBarMode] = useState<'monthly' | 'annual'>('monthly');
   const [saving, setSaving] = useState(false);
 
@@ -121,22 +124,74 @@ export function SnapshotsPage() {
       );
       if (error) throw error;
       await reloadAll();
+      toast({ message: `Snapshot ${targetMonth} salvato`, type: 'success' });
     } finally {
       setSaving(false);
     }
   };
 
   const handleDeleteSnapshot = async (id: string) => {
-    if (!confirm('Eliminare questo snapshot mensile?')) return;
+    const targetSnap = snapshots.find((s) => s.id === id);
+    const ok = await confirmDialog({
+      title: 'Elimina snapshot',
+      message: targetSnap
+        ? `Eliminare lo snapshot di ${formatMonthYearLabel(targetSnap.snapshot_month)}?`
+        : 'Eliminare questo snapshot mensile?',
+      confirmLabel: 'Elimina',
+      destructive: true,
+    });
+    if (!ok) return;
     await supabase.from('monthly_snapshots').delete().eq('id', id);
     await reloadAll();
+    if (targetSnap && userId) {
+      toast({
+        message: `Snapshot ${formatMonthYearLabel(targetSnap.snapshot_month)} eliminato`,
+        type: 'info',
+        onUndo: async () => {
+          await supabase.from('monthly_snapshots').upsert(
+            {
+              user_id: userId,
+              snapshot_month: targetSnap.snapshot_month,
+              total_nw_eur: targetSnap.total_nw_eur,
+              total_liquidity_eur: targetSnap.total_liquidity_eur,
+              total_investments_eur: targetSnap.total_investments_eur,
+              total_invested_cost_eur: targetSnap.total_invested_cost_eur,
+              details_json: targetSnap.details_json,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id,snapshot_month' },
+          );
+          await reloadAll();
+        },
+      });
+    }
   };
+
+  const yearStats = useMemo(() => {
+    const list = filteredSnapshots;
+    if (list.length === 0) return null;
+    const latest = list[list.length - 1];
+    const firstIdx = snapshots.findIndex((s) => s.id === list[0].id);
+    const baselineNw = firstIdx > 0 ? snapshots[firstIdx - 1].total_nw_eur : list[0].total_nw_eur;
+    const growthEur = latest.total_nw_eur - baselineNw;
+    const growthPct = baselineNw > 0 ? growthEur / baselineNw : 0;
+    const avgMonthlyDelta = list.length > 0 ? growthEur / list.length : 0;
+    return {
+      latestNw: latest.total_nw_eur,
+      growthEur,
+      growthPct,
+      avgMonthlyDelta,
+      monthsCount: list.length,
+    };
+  }, [filteredSnapshots, snapshots]);
 
   return (
     <div className="space-y-6">
       <div className="lg-page-header">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Storico Net Worth Mensile</h1>
+          <h1 className="text-2xl font-bold text-white tracking-tight">
+            Storico Net Worth {filterYear === 'ALL' ? 'Mensile' : filterYear}
+          </h1>
           <p className="hidden sm:block text-sm text-zinc-400">
             Monitora l&apos;andamento mensile e annuale del tuo patrimonio netto
           </p>
@@ -169,6 +224,57 @@ export function SnapshotsPage() {
           </button>
         </div>
       </div>
+
+      {/* Period Summary KPIs (Default 2026) */}
+      {yearStats && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="lg-card p-4">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              Ultimo Snapshot {filterYear === 'ALL' ? '' : filterYear}
+            </div>
+            <div className="mt-1">
+              <EurAmount value={yearStats.latestNw} className="text-xl font-bold text-white" />
+            </div>
+            <div className="text-xs text-zinc-500 mt-0.5">{yearStats.monthsCount} mesi registrati</div>
+          </div>
+          <div className="lg-card p-4">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              Crescita {filterYear === 'ALL' ? 'Complessiva' : filterYear}
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <EurAmount
+                value={yearStats.growthEur}
+                showSign
+                className={`text-xl font-bold ${
+                  yearStats.growthEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+                }`}
+                decimalClassName="text-[0.68em] opacity-80 font-medium"
+              />
+              <span
+                className={`text-xs font-semibold lg-num ${
+                  yearStats.growthPct >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+                }`}
+              >
+                ({formatPct(yearStats.growthPct)})
+              </span>
+            </div>
+          </div>
+          <div className="lg-card p-4">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              Variazione Media Mensile
+            </div>
+            <div className="mt-1">
+              <EurAmount
+                value={yearStats.avgMonthlyDelta}
+                showSign
+                className={`text-xl font-bold ${
+                  yearStats.avgMonthlyDelta >= 0 ? 'text-white' : 'text-[#FF453A]'
+                }`}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Monitoring Charts Row */}
       {snapshots.length > 0 && (

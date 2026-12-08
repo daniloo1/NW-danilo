@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { FinanceProvider, useFinance } from './context/FinanceContext';
+import { FeedbackProvider } from './context/FeedbackContext';
 import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 
@@ -68,9 +69,11 @@ function AppRoutes() {
 export function App() {
   return (
     <HashRouter>
-      <FinanceProvider>
-        <AppRoutes />
-      </FinanceProvider>
+      <FeedbackProvider>
+        <FinanceProvider>
+          <AppRoutes />
+        </FinanceProvider>
+      </FeedbackProvider>
     </HashRouter>
   );
 }

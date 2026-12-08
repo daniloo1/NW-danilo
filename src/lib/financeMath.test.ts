@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildExpenseMatrix,
   calculateSellPreview,
+  computePortfolioPerformance,
   computePortfolioPositions,
+  computeRebalancePlan,
+  computeXirr,
   simulatePacProjection,
 } from './financeMath';
 import type { Asset, AssetPrice, AssetTransaction, Category, Expense, Subcategory } from '../types/finance';
@@ -180,5 +183,60 @@ describe('simulatePacProjection', () => {
     expect(res.finalValue).toBeCloseTo(24000, 2);
     expect(res.totalGain).toBeCloseTo(0, 2);
     expect(res.monthsToTarget).toBe(12); // Month 12: 10000 + 6000 = 16000 (+1000 extra = 17000 >= 16000)
+  });
+});
+
+describe('computeXirr & computePortfolioPerformance', () => {
+  it('computes exact 10% annualized XIRR over 1 year', () => {
+    const rate = computeXirr([
+      { date: '2025-01-01', amount: -1000 },
+      { date: '2026-01-01', amount: 1100 },
+    ]);
+    expect(rate).not.toBeNull();
+    expect(rate!).toBeCloseTo(0.1, 3);
+  });
+
+  it('computes 2026 Modified Dietz and cashflow summary', () => {
+    const txs: AssetTransaction[] = [
+      {
+        id: 't1',
+        user_id: 'u1',
+        asset_id: 'a1',
+        tx_date: '2026-01-01',
+        tx_type: 'BUY',
+        tag: 'PAC',
+        quantity: 10,
+        unit_price_eur: 100,
+        total_amount_eur: 1000,
+        realized_pnl_eur: null,
+        notes: null,
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ];
+    const perf = computePortfolioPerformance({
+      transactions: txs,
+      currentMarketValueEur: 1120,
+      snapshots: [],
+      year: 2026,
+      asOfDate: '2026-12-31',
+    });
+    expect(perf.yearInvestedEur).toBe(1000);
+    expect(perf.yearModifiedDietz).not.toBeNull();
+    expect(perf.yearModifiedDietz!).toBeCloseTo(0.12, 2);
+  });
+});
+
+describe('computeRebalancePlan', () => {
+  it('allocates new deposit exclusively to underweight assets without selling', () => {
+    const plan = computeRebalancePlan(
+      [
+        { id: 'eq', label: 'Azionario', color: '#30D158', currentValueEur: 8000, targetPct: 60 },
+        { id: 'gold', label: 'Oro', color: '#fbbf24', currentValueEur: 2000, targetPct: 40 },
+      ],
+      1000,
+    );
+    expect(plan[0].suggestedDepositEur).toBeCloseTo(0, 2);
+    expect(plan[1].suggestedDepositEur).toBeCloseTo(1000, 2);
+    expect(plan[1].projectedValueEur).toBeCloseTo(3000, 2);
   });
 });

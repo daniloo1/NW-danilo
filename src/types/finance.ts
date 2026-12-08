@@ -11,11 +11,18 @@ export interface AssetGoal {
   sort_order: number;
 }
 
+export interface TargetAllocationConfig {
+  mode: 'macro' | 'asset';
+  macroTargets: Record<string, number>;
+  assetTargets: Record<string, number>;
+}
+
 export interface UserSettings {
   user_id: string;
   nw_goal_eur: number;
   house_goal_eur?: number;
   base_currency: string;
+  target_allocation_json?: Partial<TargetAllocationConfig> | null;
 }
 
 export interface Category {

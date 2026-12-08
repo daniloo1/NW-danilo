@@ -89,8 +89,7 @@ export function DashboardPage() {
   } = useFinance();
 
   const now = new Date();
-  const currentYear = now.getFullYear();
-  const [selectedYear, setSelectedYear] = useState(currentYear);
+  const [selectedYear, setSelectedYear] = useState(2026);
   const [pieMode, setPieMode] = useState<'goal' | 'asset'>('goal');
   const [catScope, setCatScope] = useState<'month' | 'year'>('month');
   const [portfolioFilter, setPortfolioFilter] = useState<string>('all');

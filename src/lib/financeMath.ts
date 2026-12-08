@@ -413,3 +413,263 @@ export function simulatePacProjection(params: {
     monthsToTarget,
   };
 }
+
+export interface CashflowPoint {
+  date: string; // YYYY-MM-DD
+  amount: number; // negative = outflow (BUY), positive = inflow (SELL / terminal value)
+}
+
+/**
+ * Calcola il rendimento annuo pesato sul capitale (XIRR / MWR) tramite bisezione robusta.
+ * Restituisce null se non ci sono flussi di segno opposto o se l'orizzonte è inferiore a 7 giorni.
+ */
+export function computeXirr(cashflows: CashflowPoint[]): number | null {
+  const valid = cashflows
+    .filter((cf) => Number.isFinite(cf.amount) && Math.abs(cf.amount) > 1e-8 && cf.date)
+    .map((cf) => ({
+      time: new Date(`${cf.date.slice(0, 10)}T00:00:00Z`).getTime(),
+      amount: cf.amount,
+    }))
+    .filter((cf) => Number.isFinite(cf.time))
+    .sort((a, b) => a.time - b.time);
+
+  if (valid.length < 2) return null;
+  const hasNeg = valid.some((c) => c.amount < 0);
+  const hasPos = valid.some((c) => c.amount > 0);
+  if (!hasNeg || !hasPos) return null;
+
+  const t0 = valid[0].time;
+  const tLast = valid[valid.length - 1].time;
+  const totalDays = (tLast - t0) / 86_400_000;
+  if (totalDays < 7) return null;
+
+  const npv = (rate: number): number => {
+    let sum = 0;
+    for (const cf of valid) {
+      const years = (cf.time - t0) / (365 * 86_400_000);
+      sum += cf.amount / Math.pow(1 + rate, years);
+    }
+    return sum;
+  };
+
+  let lo = -0.95;
+  let hi = 5.0;
+  let fLo = npv(lo);
+  let fHi = npv(hi);
+
+  if (fLo * fHi > 0) {
+    hi = 50.0;
+    fHi = npv(hi);
+    if (fLo * fHi > 0) return null;
+  }
+
+  for (let i = 0; i < 80; i++) {
+    const mid = (lo + hi) / 2;
+    const fMid = npv(mid);
+    if (Math.abs(fMid) < 1e-6 || Math.abs(hi - lo) < 1e-7) {
+      return mid;
+    }
+    if (fLo * fMid <= 0) {
+      hi = mid;
+      fHi = fMid;
+    } else {
+      lo = mid;
+      fLo = fMid;
+    }
+  }
+  return (lo + hi) / 2;
+}
+
+export interface PortfolioPerformanceSummary {
+  xirr: number | null;
+  yearModifiedDietz: number | null;
+  yearInvestedEur: number;
+  yearSoldEur: number;
+  yearNetFlowEur: number;
+  totalInvestedEur: number;
+  totalSoldEur: number;
+  firstTxDate: string | null;
+  daysInvested: number;
+}
+
+/**
+ * Calcola XIRR (MWR annualizzato) storico e Modified Dietz (approssimazione TWR) per uno specifico anno (es. 2026).
+ */
+export function computePortfolioPerformance(params: {
+  transactions: AssetTransaction[];
+  currentMarketValueEur: number;
+  snapshots: MonthlySnapshot[];
+  year: number;
+  asOfDate?: string;
+}): PortfolioPerformanceSummary {
+  const { transactions, currentMarketValueEur, snapshots, year } = params;
+  const asOf = params.asOfDate ?? new Date().toISOString().slice(0, 10);
+
+  const sortedTx = [...transactions].sort((a, b) => a.tx_date.localeCompare(b.tx_date));
+  const firstTxDate = sortedTx.length > 0 ? sortedTx[0].tx_date : null;
+  const daysInvested = firstTxDate
+    ? Math.max(
+        0,
+        Math.round(
+          (new Date(`${asOf}T00:00:00Z`).getTime() - new Date(`${firstTxDate}T00:00:00Z`).getTime()) /
+            86_400_000,
+        ),
+      )
+    : 0;
+
+  let totalInvestedEur = 0;
+  let totalSoldEur = 0;
+  let yearInvestedEur = 0;
+  let yearSoldEur = 0;
+  const yearPrefix = `${year}-`;
+
+  const cashflows: CashflowPoint[] = [];
+  for (const tx of sortedTx) {
+    const amt = Number(tx.total_amount_eur) || 0;
+    if (tx.tx_type === 'BUY') {
+      totalInvestedEur += amt;
+      if (tx.tx_date.startsWith(yearPrefix)) yearInvestedEur += amt;
+      cashflows.push({ date: tx.tx_date, amount: -amt });
+    } else {
+      totalSoldEur += amt;
+      if (tx.tx_date.startsWith(yearPrefix)) yearSoldEur += amt;
+      cashflows.push({ date: tx.tx_date, amount: amt });
+    }
+  }
+
+  if (currentMarketValueEur > 0) {
+    cashflows.push({ date: asOf, amount: currentMarketValueEur });
+  }
+
+  const xirr = computeXirr(cashflows);
+
+  // Modified Dietz for target year (e.g. 2026)
+  const prevYearSnaps = snapshots
+    .filter((s) => s.snapshot_month < `${year}-01-01`)
+    .sort((a, b) => b.snapshot_month.localeCompare(a.snapshot_month));
+  const startValue =
+    prevYearSnaps.length > 0
+      ? Number(prevYearSnaps[0].total_investments_eur) || 0
+      : sortedTx
+          .filter((tx) => tx.tx_date < `${year}-01-01`)
+          .reduce(
+            (acc, tx) =>
+              acc + (tx.tx_type === 'BUY' ? Number(tx.total_amount_eur) : -Number(tx.total_amount_eur)),
+            0,
+          );
+
+  const yearStartMs = new Date(`${year}-01-01T00:00:00Z`).getTime();
+  const periodEndMs = Math.min(
+    new Date(`${year}-12-31T00:00:00Z`).getTime(),
+    new Date(`${asOf}T00:00:00Z`).getTime(),
+  );
+  const totalPeriodDays = Math.max(1, (periodEndMs - yearStartMs) / 86_400_000);
+
+  let weightedFlow = 0;
+  const yearNetFlowEur = yearInvestedEur - yearSoldEur;
+  for (const tx of sortedTx) {
+    if (!tx.tx_date.startsWith(yearPrefix)) continue;
+    const txMs = new Date(`${tx.tx_date}T00:00:00Z`).getTime();
+    const elapsedDays = Math.max(0, (txMs - yearStartMs) / 86_400_000);
+    const weight = Math.max(0, Math.min(1, (totalPeriodDays - elapsedDays) / totalPeriodDays));
+    const flow = tx.tx_type === 'BUY' ? Number(tx.total_amount_eur) : -Number(tx.total_amount_eur);
+    weightedFlow += flow * weight;
+  }
+
+  const avgCapital = Math.max(0, startValue) + weightedFlow;
+  const yearModifiedDietz =
+    avgCapital > 10 ? (currentMarketValueEur - Math.max(0, startValue) - yearNetFlowEur) / avgCapital : null;
+
+  return {
+    xirr,
+    yearModifiedDietz,
+    yearInvestedEur,
+    yearSoldEur,
+    yearNetFlowEur,
+    totalInvestedEur,
+    totalSoldEur,
+    firstTxDate,
+    daysInvested,
+  };
+}
+
+export function mapAssetToMacroClass(assetType: string, assetName: string): string {
+  const t = assetType.toLowerCase();
+  const n = assetName.toLowerCase();
+  if (t.includes('crypto') || n.includes('bitcoin') || n.includes('btc') || n.includes('eth')) {
+    return 'Crypto';
+  }
+  if (t.includes('oro') || t.includes('etc') || n.includes('gold') || n.includes('oro')) {
+    return 'Oro & ETC';
+  }
+  if (
+    t.includes('obblig') ||
+    t.includes('bond') ||
+    n.includes('bond') ||
+    n.includes('xeon') ||
+    n.includes('overnight')
+  ) {
+    return 'Obbligazioni & Monetario';
+  }
+  return 'Azionario';
+}
+
+export interface RebalanceInputItem {
+  id: string;
+  label: string;
+  color: string;
+  currentValueEur: number;
+  targetPct: number; // 0..100
+}
+
+export interface RebalanceItemResult extends RebalanceInputItem {
+  currentPct: number;
+  driftPct: number; // currentPct - targetPct
+  suggestedDepositEur: number;
+  projectedValueEur: number;
+  projectedPct: number;
+}
+
+/**
+ * Calcola come distribuire un nuovo versamento (senza vendere) per riavvicinare il portafoglio alle % target.
+ */
+export function computeRebalancePlan(
+  items: RebalanceInputItem[],
+  depositEur: number,
+): RebalanceItemResult[] {
+  const safeDeposit = Math.max(0, Number.isFinite(depositEur) ? depositEur : 0);
+  const currentTotal = items.reduce((acc, i) => acc + Math.max(0, i.currentValueEur), 0);
+  const targetSum = items.reduce((acc, i) => acc + Math.max(0, i.targetPct), 0);
+  const futureTotal = currentTotal + safeDeposit;
+
+  const deficits = items.map((item) => {
+    const normTargetPct = targetSum > 0 ? (Math.max(0, item.targetPct) / targetSum) * 100 : 0;
+    const idealAfter = futureTotal * (normTargetPct / 100);
+    return Math.max(0, idealAfter - Math.max(0, item.currentValueEur));
+  });
+
+  const totalDeficit = deficits.reduce((acc, d) => acc + d, 0);
+
+  return items.map((item, idx) => {
+    const currentVal = Math.max(0, item.currentValueEur);
+    const currentPct = currentTotal > 0 ? (currentVal / currentTotal) * 100 : 0;
+    const normTargetPct = targetSum > 0 ? (Math.max(0, item.targetPct) / targetSum) * 100 : 0;
+    const suggestedDepositEur =
+      safeDeposit > 0
+        ? totalDeficit > 0
+          ? (deficits[idx] / totalDeficit) * safeDeposit
+          : safeDeposit * (normTargetPct / 100)
+        : 0;
+    const projectedValueEur = currentVal + suggestedDepositEur;
+    const projectedPct = futureTotal > 0 ? (projectedValueEur / futureTotal) * 100 : 0;
+
+    return {
+      ...item,
+      currentPct,
+      driftPct: currentPct - item.targetPct,
+      suggestedDepositEur,
+      projectedValueEur,
+      projectedPct,
+    };
+  });
+}

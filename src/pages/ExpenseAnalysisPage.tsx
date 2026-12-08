@@ -15,9 +15,8 @@ import { buildExpenseMatrix, formatEur, MONTH_LABELS } from '../lib/financeMath'
 import { LiquidSelect } from '../components/LiquidSelect';
 
 export function ExpenseAnalysisPage() {
-  const { expenses, categories, subcategories, paymentMethods } = useFinance();
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-  const [filterPmId, setFilterPmId] = useState<string>('ALL');
+  const { expenses, categories, subcategories } = useFinance();
+  const [selectedYear, setSelectedYear] = useState(2026);
   const [tagQuery, setTagQuery] = useState('');
   const [drillCatId, setDrillCatId] = useState<string>('AUTO');
   const [drillSubId, setDrillSubId] = useState<string>('ALL');
@@ -29,7 +28,6 @@ export function ExpenseAnalysisPage() {
   const filteredExpenses = useMemo(() => {
     const q = tagQuery.trim().toLowerCase();
     return expenses.filter((e) => {
-      if (filterPmId !== 'ALL' && e.payment_method_id !== filterPmId) return false;
       if (q) {
         const notes = (e.notes ?? '').toLowerCase();
         const cname = catMap.get(e.category_id)?.name.toLowerCase() ?? '';
@@ -38,7 +36,7 @@ export function ExpenseAnalysisPage() {
       }
       return true;
     });
-  }, [expenses, filterPmId, tagQuery, catMap, subMap]);
+  }, [expenses, tagQuery, catMap, subMap]);
 
   const matrix = useMemo(
     () => buildExpenseMatrix(filteredExpenses, categories, subcategories, selectedYear),
@@ -109,42 +107,13 @@ export function ExpenseAnalysisPage() {
       <div className="lg-page-header">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">
-            Analisi Spese Annuali &amp; Mensili
+            Analisi Spese {selectedYear}
           </h1>
           <p className="hidden sm:block text-sm text-zinc-400">
             Matrice per Categoria/Sottocategoria, filtro per tag/note e drill-down dettagliato
           </p>
         </div>
-        <div className="lg-header-actions">
-          <div className="relative flex-1 sm:flex-none min-w-[200px]">
-            <Search className="h-3.5 w-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Filtra per tag / note..."
-              value={tagQuery}
-              onChange={(e) => setTagQuery(e.target.value)}
-              className="lg-input w-full pl-8 pr-7 py-2 text-xs sm:text-sm placeholder:text-zinc-500"
-            />
-            {tagQuery && (
-              <button
-                type="button"
-                onClick={() => setTagQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-          <LiquidSelect
-            value={filterPmId}
-            onChange={setFilterPmId}
-            size="sm"
-            className="min-w-[160px]"
-            options={[
-              { value: 'ALL', label: 'Tutti i metodi' },
-              ...paymentMethods.map((pm) => ({ value: pm.id, label: pm.name })),
-            ]}
-          />
+        <div className="flex items-center gap-2 shrink-0">
           <LiquidSelect
             value={String(selectedYear)}
             onChange={(val) => setSelectedYear(Number(val))}
@@ -157,7 +126,7 @@ export function ExpenseAnalysisPage() {
             <button
               type="button"
               onClick={() => expandAll(true)}
-              className={`lg-segmented-btn ${
+              className={`lg-segmented-btn !py-1.5 !px-3 !text-xs ${
                 matrix.rows.length > 0 && matrix.rows.every((r) => expanded[r.category.id])
                   ? 'lg-segmented-btn-active'
                   : ''
@@ -169,7 +138,7 @@ export function ExpenseAnalysisPage() {
             <button
               type="button"
               onClick={() => expandAll(false)}
-              className={`lg-segmented-btn ${
+              className={`lg-segmented-btn !py-1.5 !px-3 !text-xs ${
                 matrix.rows.every((r) => !expanded[r.category.id])
                   ? 'lg-segmented-btn-active'
                   : ''
@@ -184,14 +153,42 @@ export function ExpenseAnalysisPage() {
 
       {/* Stacked Monthly Chart */}
       <div className="lg-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <h2 className="text-sm font-semibold text-white">
-            Distribuzione Mensile per Categoria ({selectedYear})
-          </h2>
-          <span className="text-xs text-[#30D158]">
-            Totale filtrato:{' '}
-            <span className="lg-num privacy-blur font-semibold">{formatEur(matrix.grandTotal)}</span>
-          </span>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 className="text-sm font-semibold text-white">
+              Distribuzione Mensile per Categoria ({selectedYear})
+            </h2>
+            <span className="text-xs text-[#30D158]">
+              Totale {selectedYear}:{' '}
+              <span className="lg-num privacy-blur font-semibold">{formatEur(matrix.grandTotal)}</span>
+              <span className="text-zinc-400 ml-2">
+                • Media{' '}
+                <span className="lg-num privacy-blur text-zinc-200">
+                  {formatEur(matrix.grandTotal / matrix.activeMonthCount)}
+                </span>
+                /mese
+              </span>
+            </span>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="h-3.5 w-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Filtra per tag, nota o categoria..."
+              value={tagQuery}
+              onChange={(e) => setTagQuery(e.target.value)}
+              className="lg-input w-full h-9 pl-8 pr-7 text-xs placeholder:text-zinc-500"
+            />
+            {tagQuery && (
+              <button
+                type="button"
+                onClick={() => setTagQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">

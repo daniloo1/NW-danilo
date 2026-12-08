@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { supabase } from '../lib/supabase';
 import { formatEur } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
@@ -29,6 +30,7 @@ export function ExpensesPage() {
     recurringExpenses,
     reloadAll,
   } = useFinance();
+  const { toast, confirmDialog } = useFeedback();
 
   const [activeTab, setActiveTab] = useState<'list' | 'recurring'>('list');
 
@@ -45,7 +47,7 @@ export function ExpensesPage() {
   const [editingExp, setEditingExp] = useState<Expense | null>(null);
 
   // Filters & Sorting
-  const [filterYear, setFilterYear] = useState<string>(String(new Date().getFullYear()));
+  const [filterYear, setFilterYear] = useState<string>('2026');
   const [filterMonth, setFilterMonth] = useState<string>('ALL');
   const [filterCat, setFilterCat] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -185,9 +187,40 @@ export function ExpensesPage() {
   };
 
   const handleDeleteExpense = async (id: string) => {
-    if (!confirm('Eliminare questa spesa?')) return;
+    const target = expenses.find((e) => e.id === id);
+    const ok = await confirmDialog({
+      title: 'Elimina spesa',
+      message: target
+        ? `Eliminare la spesa da ${formatEur(target.amount)} del ${target.expense_date}?`
+        : 'Eliminare questa spesa?',
+      confirmLabel: 'Elimina',
+      destructive: true,
+    });
+    if (!ok) return;
     const { error } = await supabase.from('expenses').delete().eq('id', id);
-    if (!error) await reloadAll();
+    if (!error) {
+      await reloadAll();
+      if (target && userId) {
+        toast({
+          message: `Spesa da ${formatEur(target.amount)} eliminata`,
+          type: 'info',
+          onUndo: async () => {
+            await supabase.from('expenses').insert({
+              user_id: userId,
+              expense_date: target.expense_date,
+              category_id: target.category_id,
+              subcategory_id: target.subcategory_id,
+              payment_method_id: target.payment_method_id,
+              amount: target.amount,
+              notes: target.notes,
+              recurring_expense_id: target.recurring_expense_id,
+              occurrence_month: target.occurrence_month,
+            });
+            await reloadAll();
+          },
+        });
+      }
+    }
   };
 
   const handleUpdateExpense = async (e: React.FormEvent) => {
@@ -247,9 +280,37 @@ export function ExpensesPage() {
   };
 
   const deleteRecurring = async (id: string) => {
-    if (!confirm('Eliminare questa regola ricorrente? (Le spese già registrate resteranno nello storico)')) return;
+    const target = recurringExpenses.find((r) => r.id === id);
+    const ok = await confirmDialog({
+      title: 'Elimina regola ricorrente',
+      message: 'Le spese già registrate resteranno nello storico, ma non ne verranno generate di nuove.',
+      confirmLabel: 'Elimina regola',
+      destructive: true,
+    });
+    if (!ok) return;
     await supabase.from('recurring_expenses').delete().eq('id', id);
     await reloadAll();
+    if (target && userId) {
+      toast({
+        message: 'Regola ricorrente eliminata',
+        type: 'info',
+        onUndo: async () => {
+          await supabase.from('recurring_expenses').insert({
+            user_id: userId,
+            category_id: target.category_id,
+            subcategory_id: target.subcategory_id,
+            payment_method_id: target.payment_method_id,
+            amount: target.amount,
+            notes: target.notes,
+            day_of_month: target.day_of_month,
+            start_date: target.start_date,
+            end_date: target.end_date,
+            is_active: target.is_active,
+          });
+          await reloadAll();
+        },
+      });
+    }
   };
 
   const syncRecurringNow = async () => {

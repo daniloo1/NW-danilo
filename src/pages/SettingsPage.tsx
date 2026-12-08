@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Download, KeyRound, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { changePinCode, supabase } from '../lib/supabase';
 import type { Category } from '../types/finance';
 
@@ -20,6 +21,7 @@ export function SettingsPage() {
     incomes,
     reloadAll,
   } = useFinance();
+  const { toast, confirmDialog } = useFeedback();
 
   const [goalInput, setGoalInput] = useState(String(settings?.nw_goal_eur ?? 100000));
   const [houseGoalInput, setHouseGoalInput] = useState(String(settings?.house_goal_eur ?? 35000));
@@ -77,14 +79,24 @@ export function SettingsPage() {
 
   const handleDeleteAssetGoal = async (id: string, slug: string) => {
     if (slug === 'long_term' || slug === 'house') {
-      alert('I tag base Long-Term e Fondo Casa non possono essere eliminati.');
+      toast({
+        message: 'I tag base Long-Term e Fondo Casa non possono essere eliminati.',
+        type: 'info',
+      });
       return;
     }
-    if (!confirm('Eliminare questo tag obiettivo? Gli asset associati torneranno su Long-Term.')) return;
+    const ok = await confirmDialog({
+      title: 'Elimina tag obiettivo',
+      message: 'Gli asset associati verranno spostati automaticamente su Long-Term.',
+      confirmLabel: 'Elimina',
+      destructive: true,
+    });
+    if (!ok) return;
     await supabase.from('assets').update({ goal_tag: 'long_term', bucket: 'long_term' }).eq('goal_tag', slug);
     await supabase.from('bank_accounts').update({ goal_tag: 'liquidity', bucket: 'liquidity' }).eq('goal_tag', slug);
     await supabase.from('asset_goals').delete().eq('id', id);
     await reloadAll();
+    toast({ message: 'Tag obiettivo eliminato', type: 'info' });
   };
 
   const handleAddCategory = async (e: React.FormEvent) => {
@@ -134,9 +146,15 @@ export function SettingsPage() {
     const expCount = expenses.filter((e) => e.category_id === cat.id).length;
     const msg =
       expCount > 0
-        ? `Eliminare la categoria "${cat.name}"? Le ${expCount} spese associate verranno spostate in "${DEFAULT_UNCATEGORIZED_NAME}".`
-        : `Eliminare la categoria "${cat.name}" e le relative sottocategorie?`;
-    if (!confirm(msg)) return;
+        ? `Le ${expCount} spese associate verranno spostate automaticamente in "${DEFAULT_UNCATEGORIZED_NAME}".`
+        : `Verranno eliminate anche le relative sottocategorie.`;
+    const ok = await confirmDialog({
+      title: `Elimina "${cat.name}"`,
+      message: msg,
+      confirmLabel: 'Elimina categoria',
+      destructive: true,
+    });
+    if (!ok) return;
 
     setDeletingCatId(cat.id);
     try {
@@ -184,8 +202,15 @@ export function SettingsPage() {
 
       if (editingCat?.id === cat.id) setEditingCat(null);
       await reloadAll();
+      toast({
+        message: `Categoria "${cat.name}" eliminata`,
+        type: 'info',
+      });
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Errore eliminazione categoria');
+      toast({
+        message: err instanceof Error ? err.message : 'Errore eliminazione categoria',
+        type: 'error',
+      });
     } finally {
       setDeletingCatId(null);
     }
