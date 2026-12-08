@@ -15,13 +15,10 @@ import {
   Car,
   CheckCircle2,
   Flag,
-  Home,
-  Layers,
   Plane,
   Plus,
   RotateCcw,
   Trash2,
-  TrendingUp,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import {
@@ -30,7 +27,7 @@ import {
   type SimulationMilestone,
 } from '../lib/financeMath';
 
-type PresetType = 'house' | 'long_term' | 'total';
+type PresetType = string;
 
 const MILESTONE_COLORS = ['#38bdf8', '#f59e0b', '#a855f7', '#fb7185', '#2dd4bf', '#30D158'];
 const STORAGE_KEY = 'nw-sim-milestones-v1';
@@ -67,6 +64,9 @@ function loadSavedMilestones(houseGoal: number, defaultPostPac: number): Milesto
 export function PacSimulator() {
   const {
     settings,
+    assetGoals,
+    activePositions,
+    bankAccounts,
     houseFundTotal,
     housePacMonthly,
     longTermValue,
@@ -84,34 +84,70 @@ export function PacSimulator() {
   const [preset, setPreset] = useState<PresetType>('total');
   const [userEdited, setUserEdited] = useState(false);
 
+  const projectButtons = useMemo(() => {
+    const dynamicGoals =
+      assetGoals.length > 0
+        ? assetGoals.map((g) => ({ slug: g.slug, label: g.label, color: g.color }))
+        : [
+            { slug: 'long_term', label: 'Long-Term', color: '#30D158' },
+            { slug: 'house', label: 'Fondo Casa', color: '#38bdf8' },
+          ];
+    return [...dynamicGoals, { slug: 'total', label: 'Patrimonio Totale', color: '#e4e4e7' }];
+  }, [assetGoals]);
+
   const getActualForPreset = (p: PresetType) => {
+    if (p === 'total') {
+      return {
+        capital: Math.round(totalNetWorth),
+        monthly: Math.round(totalPacMonthly),
+        extra: 3500,
+        rate: '5.5',
+        yrs: 10,
+        target: nwGoal,
+      };
+    }
     if (p === 'house') {
+      const g = assetGoals.find((x) => x.slug === 'house');
       return {
         capital: Math.round(houseFundTotal),
         monthly: Math.round(housePacMonthly),
         extra: 2500,
         rate: '3.2',
         yrs: 4,
-        target: houseGoal,
+        target: g?.target_eur ? Number(g.target_eur) : houseGoal,
       };
     }
     if (p === 'long_term') {
+      const g = assetGoals.find((x) => x.slug === 'long_term');
       return {
         capital: Math.round(longTermValue),
         monthly: Math.round(longTermPacMonthly),
         extra: 1500,
         rate: '7.0',
         yrs: 15,
-        target: nwGoal,
+        target: g?.target_eur ? Number(g.target_eur) : nwGoal,
       };
     }
+    // Custom dynamic project tag from Impostazioni
+    const goalObj = assetGoals.find((x) => x.slug === p);
+    const taggedAssets = activePositions.filter(
+      (pos) => (pos.asset.goal_tag ?? pos.asset.bucket ?? 'long_term') === p,
+    );
+    const taggedBanks = bankAccounts.filter((b) => (b.goal_tag ?? b.bucket) === p);
+    const cap =
+      taggedAssets.reduce((a, pos) => a + pos.marketValueEur, 0) +
+      taggedBanks.reduce((a, b) => a + Number(b.current_balance), 0);
+    const taggedAssetIds = new Set(taggedAssets.map((pos) => pos.asset.id));
+    const pac = pacPlans
+      .filter((plan) => plan.is_active && taggedAssetIds.has(plan.asset_id))
+      .reduce((a, plan) => a + Number(plan.monthly_amount_eur), 0);
     return {
-      capital: Math.round(totalNetWorth),
-      monthly: Math.round(totalPacMonthly),
-      extra: 3500,
-      rate: '5.5',
+      capital: Math.round(cap),
+      monthly: Math.round(pac),
+      extra: 1000,
+      rate: '6.0',
       yrs: 10,
-      target: nwGoal,
+      target: goalObj?.target_eur ? Number(goalObj.target_eur) : 25000,
     };
   };
 
@@ -256,41 +292,33 @@ export function PacSimulator() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="lg-segmented">
-              <button
-                type="button"
-                onClick={() => applyPreset('house')}
-                className={`lg-segmented-btn ${
-                  preset === 'house'
-                    ? '!bg-sky-500/20 !text-sky-300 !border-sky-500/35'
-                    : ''
-                }`}
-              >
-                <Home className="h-3.5 w-3.5 text-sky-400" />
-                Fondo Casa
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPreset('long_term')}
-                className={`lg-segmented-btn ${
-                  preset === 'long_term'
-                    ? '!bg-[#30D158]/20 !text-[#30D158] !border-[#30D158]/35'
-                    : ''
-                }`}
-              >
-                <TrendingUp className="h-3.5 w-3.5 text-[#30D158]" />
-                Long-Term
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPreset('total')}
-                className={`lg-segmented-btn ${
-                  preset === 'total' ? 'lg-segmented-btn-active' : ''
-                }`}
-              >
-                <Layers className="h-3.5 w-3.5 text-zinc-300" />
-                Patrimonio Totale
-              </button>
+            <div className="lg-segmented flex-wrap">
+              {projectButtons.map((btn) => {
+                const isActive = preset === btn.slug;
+                return (
+                  <button
+                    key={btn.slug}
+                    type="button"
+                    onClick={() => applyPreset(btn.slug)}
+                    className={`lg-segmented-btn ${isActive ? 'lg-segmented-btn-active' : ''}`}
+                    style={
+                      isActive && btn.slug !== 'total'
+                        ? {
+                            backgroundColor: `${btn.color}26`,
+                            borderColor: `${btn.color}66`,
+                            color: '#ffffff',
+                          }
+                        : undefined
+                    }
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: btn.color }}
+                    />
+                    {btn.label}
+                  </button>
+                );
+              })}
             </div>
             {userEdited && (
               <button
@@ -641,7 +669,17 @@ export function PacSimulator() {
                 </linearGradient>
               </defs>
               <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-              <XAxis dataKey="label" stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} />
+              <XAxis
+                dataKey="yearFloat"
+                type="number"
+                domain={[0, years]}
+                ticks={Array.from({ length: years + 1 }, (_, i) => i)}
+                tickFormatter={(v) => (v === 0 ? 'Oggi' : `Anno ${v}`)}
+                stroke="#71717a"
+                fontSize={11}
+                tickLine={false}
+                axisLine={false}
+              />
               <YAxis
                 stroke="#71717a"
                 fontSize={11}
@@ -658,15 +696,21 @@ export function PacSimulator() {
                 }}
                 itemStyle={{ color: '#f4f4f5' }}
                 labelStyle={{ color: '#a1a1aa' }}
+                labelFormatter={(val) => {
+                  const num = Number(val);
+                  if (num === 0) return 'Oggi';
+                  const rounded = Math.round(num);
+                  return num < rounded ? `Anno ${rounded} (prima dell'uscita)` : `Anno ${rounded}`;
+                }}
                 formatter={(val: number) => formatEur(val, 0)}
               />
               {sim.milestoneSummaries.map((s) => (
                 <ReferenceLine
                   key={`ref-${s.id}-${s.year}`}
-                  x={`Anno ${s.year}`}
+                  x={s.year}
                   stroke={s.color ?? '#38bdf8'}
                   strokeDasharray="4 4"
-                  strokeWidth={1.5}
+                  strokeWidth={1.75}
                   label={{
                     value: `${s.name} (-${formatEur(s.amountEur ?? 0, 0)})`,
                     position: 'insideTopRight',
@@ -677,7 +721,7 @@ export function PacSimulator() {
               ))}
               {hasActiveMilestones && (
                 <Area
-                  type="monotone"
+                  type="linear"
                   dataKey="baselineValue"
                   name="Senza Milestone"
                   stroke="#38bdf8"
@@ -687,7 +731,7 @@ export function PacSimulator() {
                 />
               )}
               <Area
-                type="monotone"
+                type="linear"
                 dataKey="value"
                 name={hasActiveMilestones ? 'Con Milestone' : 'Valore Stimato'}
                 stroke="#30D158"
@@ -695,7 +739,7 @@ export function PacSimulator() {
                 fill="url(#simValGrad)"
               />
               <Area
-                type="monotone"
+                type="linear"
                 dataKey="contributed"
                 name="Totale Versato"
                 stroke="#a1a1aa"

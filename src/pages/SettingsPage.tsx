@@ -24,7 +24,14 @@ export function SettingsPage() {
   const { toast, confirmDialog } = useFeedback();
 
   const [goalInput, setGoalInput] = useState(String(settings?.nw_goal_eur ?? 100000));
-  const [houseGoalInput, setHouseGoalInput] = useState(String(settings?.house_goal_eur ?? 35000));
+  const [goalTargetEdits, setGoalTargetEdits] = useState<Record<string, string>>({});
+  const [editingGoal, setEditingGoal] = useState<{
+    id: string;
+    slug: string;
+    label: string;
+    color: string;
+    targetEur: string;
+  } | null>(null);
   const [newGoalLabel, setNewGoalLabel] = useState('');
   const [newGoalColor, setNewGoalColor] = useState('#8b5cf6');
   const [newGoalTarget, setNewGoalTarget] = useState('');
@@ -43,13 +50,66 @@ export function SettingsPage() {
   const handleSaveGoal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userId) return;
+
+    // Update each asset_goal target_eur edited in Obiettivi (€)
+    let syncedHouseGoal = settings?.house_goal_eur ?? 35000;
+    for (const g of assetGoals) {
+      if (goalTargetEdits[g.id] !== undefined) {
+        const raw = goalTargetEdits[g.id].trim();
+        const parsed = raw === '' ? null : parseFloat(raw);
+        await supabase
+          .from('asset_goals')
+          .update({ target_eur: parsed !== null && Number.isFinite(parsed) ? parsed : null })
+          .eq('id', g.id);
+        if (g.slug === 'house' && parsed !== null && Number.isFinite(parsed)) {
+          syncedHouseGoal = parsed;
+        }
+      } else if (g.slug === 'house' && g.target_eur !== null) {
+        syncedHouseGoal = Number(g.target_eur);
+      }
+    }
+
     await supabase.from('user_settings').upsert({
       user_id: userId,
       nw_goal_eur: parseFloat(goalInput) || 100000,
-      house_goal_eur: parseFloat(houseGoalInput) || 35000,
+      house_goal_eur: syncedHouseGoal,
       updated_at: new Date().toISOString(),
     });
+    setGoalTargetEdits({});
     await reloadAll();
+    toast({ message: 'Obiettivi salvati e sincronizzati con i tuoi tag', type: 'success' });
+  };
+
+  const handleSaveAssetGoalEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingGoal || !editingGoal.label.trim()) return;
+    const rawTarget = editingGoal.targetEur.trim();
+    const parsedTarget = rawTarget === '' ? null : parseFloat(rawTarget);
+    const validTarget =
+      parsedTarget !== null && Number.isFinite(parsedTarget) ? parsedTarget : null;
+
+    await supabase
+      .from('asset_goals')
+      .update({
+        label: editingGoal.label.trim(),
+        color: editingGoal.color,
+        target_eur: validTarget,
+      })
+      .eq('id', editingGoal.id);
+
+    if (editingGoal.slug === 'house' && validTarget !== null && userId) {
+      await supabase
+        .from('user_settings')
+        .update({ house_goal_eur: validTarget, updated_at: new Date().toISOString() })
+        .eq('user_id', userId);
+    }
+
+    setEditingGoal(null);
+    await reloadAll();
+    toast({
+      message: `Tag "${editingGoal.label.trim()}" aggiornato in tutta l'app`,
+      type: 'success',
+    });
   };
 
   const handleAddAssetGoal = async (e: React.FormEvent) => {
@@ -75,19 +135,20 @@ export function SettingsPage() {
     setNewGoalLabel('');
     setNewGoalTarget('');
     await reloadAll();
+    toast({ message: 'Nuovo tag obiettivo creato', type: 'success' });
   };
 
   const handleDeleteAssetGoal = async (id: string, slug: string) => {
-    if (slug === 'long_term' || slug === 'house') {
+    if (slug === 'long_term' || assetGoals.length <= 1) {
       toast({
-        message: 'I tag base Long-Term e Fondo Casa non possono essere eliminati.',
+        message: 'Almeno il tag principale Long-Term deve restare attivo (puoi comunque rinominarlo con la matita).',
         type: 'info',
       });
       return;
     }
     const ok = await confirmDialog({
       title: 'Elimina tag obiettivo',
-      message: 'Gli asset associati verranno spostati automaticamente su Long-Term.',
+      message: 'Gli asset associati verranno spostati automaticamente su Long-Term e i conti su Liquidità.',
       confirmLabel: 'Elimina',
       destructive: true,
     });
@@ -335,26 +396,52 @@ export function SettingsPage() {
           className="lg-card p-5 flex flex-col justify-between gap-4"
         >
           <div className="space-y-3">
-            <h2 className="text-sm font-semibold text-white">Obiettivi (€)</h2>
-            <div className="grid grid-cols-2 gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Obiettivi (€)</h2>
+              <p className="text-[11px] text-zinc-400 mt-0.5">
+                Collegati direttamente ai tuoi Tag Obiettivo qui sotto: modifica i target in euro o gestisci i tag per aggiungerli/rimuoverli.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] text-zinc-400 mb-1.5">Patrimonio Netto</label>
+                <label className="block text-[11px] text-zinc-300 font-medium mb-1">
+                  Patrimonio Netto
+                </label>
                 <input
                   type="number"
                   value={goalInput}
                   onChange={(e) => setGoalInput(e.target.value)}
-                  className="lg-input w-full h-10 px-3 text-sm lg-num"
+                  className="lg-input w-full h-9 px-3 text-sm lg-num"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1.5">Fondo Casa</label>
-                <input
-                  type="number"
-                  value={houseGoalInput}
-                  onChange={(e) => setHouseGoalInput(e.target.value)}
-                  className="lg-input w-full h-10 px-3 text-sm lg-num"
-                />
-              </div>
+              {assetGoals.map((g) => {
+                const val =
+                  goalTargetEdits[g.id] !== undefined
+                    ? goalTargetEdits[g.id]
+                    : g.target_eur !== null
+                    ? String(g.target_eur)
+                    : '';
+                return (
+                  <div key={g.id}>
+                    <label className="flex items-center gap-1.5 text-[11px] text-zinc-400 mb-1 truncate">
+                      <span
+                        className="h-2 w-2 rounded-full shrink-0"
+                        style={{ backgroundColor: g.color }}
+                      />
+                      <span className="truncate">{g.label}</span>
+                    </label>
+                    <input
+                      type="number"
+                      placeholder="Nessun target"
+                      value={val}
+                      onChange={(e) =>
+                        setGoalTargetEdits((prev) => ({ ...prev, [g.id]: e.target.value }))
+                      }
+                      className="lg-input w-full h-9 px-3 text-sm lg-num"
+                    />
+                  </div>
+                );
+              })}
             </div>
           </div>
           <button
@@ -463,10 +550,16 @@ export function SettingsPage() {
 
       {/* Tag Obiettivo Asset & Conti */}
       <div className="lg-card p-5 space-y-4">
-        <div>
+        <div className="space-y-1">
           <h2 className="text-sm font-semibold text-white">Tag Obiettivo per Asset &amp; Conti</h2>
-          <p className="text-xs text-zinc-400 mt-0.5">
-            Personalizza i bucket del portafoglio (es. Pensione, Trading, Emergenza) selezionabili su ogni asset o conto
+          <p className="text-xs text-zinc-300 leading-relaxed">
+            Ogni tag rappresenta un tuo progetto finanziario (es. <strong className="text-white">Long-Term</strong>,{' '}
+            <strong className="text-white">Fondo Casa</strong>, <strong className="text-white">Fondo Auto</strong>,{' '}
+            <strong className="text-white">Pensione</strong>).
+          </p>
+          <p className="text-[11px] text-zinc-400 leading-relaxed">
+            • <strong className="text-zinc-200">Aggiungendo o rinominando un tag</strong>, si aggiornano automaticamente i selettori di categoria in <strong className="text-zinc-200">Portafoglio</strong>, <strong className="text-zinc-200">Strategia &amp; Asset Allocation</strong>, <strong className="text-zinc-200">Simulatore PAC</strong> e gli <strong className="text-zinc-200">Obiettivi (€)</strong> qui sopra.<br />
+            • <strong className="text-zinc-200">Eliminando un tag</strong>, gli asset collegati vengono spostati in sicurezza su <strong className="text-zinc-200">Long-Term</strong> senza perdere alcun dato.
           </p>
         </div>
 
@@ -488,7 +581,7 @@ export function SettingsPage() {
             </label>
             <input
               type="text"
-              placeholder="Nome tag (es. Pensione)..."
+              placeholder="Nome progetto (es. Fondo Auto, Pensione)..."
               value={newGoalLabel}
               onChange={(e) => setNewGoalLabel(e.target.value)}
               className="lg-input flex-1 min-w-0 h-10 px-3 text-sm"
@@ -515,30 +608,109 @@ export function SettingsPage() {
         </form>
 
         <div className="flex flex-wrap gap-2">
-          {assetGoals.map((g) => (
-            <div
-              key={g.id}
-              className="lg-chip-btn !cursor-default"
-            >
-              <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
-              <span className="font-semibold text-white">{g.label}</span>
-              {g.target_eur && (
-                <span className="text-zinc-400 lg-num text-[11px]">
-                  • {Number(g.target_eur).toLocaleString('it-IT')} €
-                </span>
-              )}
-              {g.slug !== 'long_term' && g.slug !== 'house' && (
+          {assetGoals.map((g) => {
+            const isEditing = editingGoal?.id === g.id;
+            if (isEditing && editingGoal) {
+              return (
+                <form
+                  key={g.id}
+                  onSubmit={handleSaveAssetGoalEdit}
+                  className="lg-card-nested p-2.5 flex flex-wrap items-center gap-2 border border-white/25 w-full sm:w-auto"
+                >
+                  <label
+                    className="lg-color-dot !h-7 !w-7"
+                    style={{ backgroundColor: editingGoal.color }}
+                    title="Cambia colore"
+                  >
+                    <input
+                      type="color"
+                      value={editingGoal.color}
+                      onChange={(e) =>
+                        setEditingGoal((prev) => (prev ? { ...prev, color: e.target.value } : prev))
+                      }
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    value={editingGoal.label}
+                    onChange={(e) =>
+                      setEditingGoal((prev) => (prev ? { ...prev, label: e.target.value } : prev))
+                    }
+                    className="lg-input h-8 px-2.5 text-xs w-36"
+                    placeholder="Nome tag"
+                    required
+                  />
+                  <input
+                    type="number"
+                    value={editingGoal.targetEur}
+                    onChange={(e) =>
+                      setEditingGoal((prev) =>
+                        prev ? { ...prev, targetEur: e.target.value } : prev,
+                      )
+                    }
+                    className="lg-input h-8 px-2.5 text-xs w-28 lg-num"
+                    placeholder="Target €"
+                  />
+                  <button
+                    type="submit"
+                    className="lg-btn lg-btn-primary h-8 px-2.5 text-xs"
+                    title="Salva modifiche tag"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingGoal(null)}
+                    className="lg-btn lg-btn-secondary h-8 px-2 text-xs"
+                    title="Annulla"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </form>
+              );
+            }
+
+            return (
+              <div
+                key={g.id}
+                className="lg-chip-btn !cursor-default"
+              >
+                <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
+                <span className="font-semibold text-white">{g.label}</span>
+                {g.target_eur && (
+                  <span className="text-zinc-400 lg-num text-[11px]">
+                    • {Number(g.target_eur).toLocaleString('it-IT')} €
+                  </span>
+                )}
                 <button
                   type="button"
-                  onClick={() => handleDeleteAssetGoal(g.id, g.slug)}
-                  className="text-zinc-500 hover:text-[#FF453A] cursor-pointer ml-1"
-                  title="Elimina tag"
+                  onClick={() =>
+                    setEditingGoal({
+                      id: g.id,
+                      slug: g.slug,
+                      label: g.label,
+                      color: g.color,
+                      targetEur: g.target_eur !== null ? String(g.target_eur) : '',
+                    })
+                  }
+                  className="text-zinc-500 hover:text-white cursor-pointer ml-1"
+                  title="Rinomina o modifica target"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Pencil className="h-3.5 w-3.5" />
                 </button>
-              )}
-            </div>
-          ))}
+                {g.slug !== 'long_term' && assetGoals.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteAssetGoal(g.id, g.slug)}
+                    className="text-zinc-500 hover:text-[#FF453A] cursor-pointer"
+                    title="Elimina tag"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 

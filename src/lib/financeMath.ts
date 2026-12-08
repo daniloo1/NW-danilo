@@ -333,6 +333,7 @@ export function computeMonthlyCashflow(
 
 export interface PacProjectionPoint {
   yearIndex: number;
+  yearFloat: number;
   label: string;
   contributed: number;
   value: number;
@@ -438,6 +439,7 @@ export function simulatePacProjection(params: {
   const points: PacProjectionPoint[] = [
     {
       yearIndex: 0,
+      yearFloat: 0,
       label: 'Oggi',
       contributed: Math.round(contributed),
       value: Math.round(balance),
@@ -459,6 +461,19 @@ export function simulatePacProjection(params: {
 
     if (hasMilestones) {
       const dueNow = activeMilestones.filter((ms) => Math.round(ms.year * 12) === m);
+      if (dueNow.length > 0 && m % 12 === 0) {
+        const yr = m / 12;
+        // Emit pre-drop point right before the vertical milestone drop for pixel-exact chart alignment
+        points.push({
+          yearIndex: yr,
+          yearFloat: yr - 0.001,
+          label: `Anno ${yr} (pre)`,
+          contributed: Math.round(contributed),
+          value: Math.round(balance),
+          baselineValue: Math.round(baselineBalance),
+          gain: Math.round(balance - contributed),
+        });
+      }
       for (const ms of dueNow) {
         const balanceBefore = balance;
         const shortfallEur = Math.max(0, ms.amountEur - balanceBefore);
@@ -489,6 +504,7 @@ export function simulatePacProjection(params: {
       const yr = m / 12;
       points.push({
         yearIndex: yr,
+        yearFloat: yr,
         label: `Anno ${yr}`,
         contributed: Math.round(contributed),
         value: Math.round(balance),

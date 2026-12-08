@@ -11,7 +11,7 @@ export interface AssetGoal {
   sort_order: number;
 }
 
-export type AllocationScope = 'long_term' | 'house' | 'total';
+export type AllocationScope = string;
 export type InvestorObjective = string;
 export type RiskProfile = 'prudente' | 'bilanciato' | 'dinamico';
 

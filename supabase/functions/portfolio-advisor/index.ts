@@ -21,32 +21,29 @@ const SYSTEM_INSTRUCTION = `Sei il Personal Finance & Portfolio Coach integrato 
 Rispondi SEMPRE in italiano, in modo chiaro, concreto, sintetico e orientato all'azione (stile consulente moderno minimalista, senza muri di testo inutili).
 Regole:
 - Usa esclusivamente i numeri reali forniti nel "Contesto Portafoglio Live" qui sotto; non inventare prezzi o saldi.
-- Dai risposte pratiche e personalizzate sull'obiettivo dell'utente (Fondo Casa, Long-Term, Totale), sul ribilanciamento senza vendere, sul PAC mensile e sulla gestione del rischio.
+- Dai risposte pratiche e personalizzate sugli obiettivi dell'utente, sul ribilanciamento senza vendere, sul PAC mensile e sulla gestione del rischio.
 - Quando citi acronimi (XIRR, TWR, PMC, Drift), spiegali in modo semplice se utile.
 - Formatta le risposte in modo pulito con elenchi puntati brevi e cifre chiare in euro/percentuali.
 - Aggiungi una breve nota di prudenza solo quando serve, senza ripetere lunghi disclaimer legali a ogni messaggio.`;
 
-/** Estrae la versione numerica dal nome modello (es. gemini-3.8-flash -> 3.8). */
 function extractVersionScore(id: string): number {
   const match = id.match(/gemini-(\d+(?:\.\d+)?)/i);
   return match ? parseFloat(match[1]) : 0;
 }
 
-/**
- * Interroga in tempo reale i modelli attivi abilitati sulla chiave dell'utente
- * per evitare errori di modelli deprecati (es. gemini-2.5-*).
- */
-async function resolveBestGeminiModel(apiKey: string, tier: "fast" | "pro"): Promise<string[]> {
+async function resolveBestGeminiModels(
+  apiKey: string,
+  tier: "fast" | "pro",
+): Promise<{ models: string[]; listError?: string }> {
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`,
     );
-    if (!res.ok) {
-      return tier === "pro"
-        ? ["gemini-3-pro", "gemini-3.8-flash", "gemini-3-flash", "gemini-2.5-flash"]
-        : ["gemini-3-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"];
-    }
     const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = json?.error?.message || `HTTP ${res.status} da Google AI`;
+      return { models: [], listError: msg };
+    }
     const models = (json.models ?? []) as GoogleModelInfo[];
 
     const candidates = models
@@ -66,13 +63,16 @@ async function resolveBestGeminiModel(apiKey: string, tier: "fast" | "pro"): Pro
           "computer-use",
           "learnlm",
           "aqa",
-          "bisociate",
+          "live",
+          "gemma",
         ];
         return !blocked.some((b) => lower.includes(b));
       });
 
     if (candidates.length === 0) {
-      return ["gemini-3-flash", "gemini-2.5-flash"];
+      return {
+        models: ["gemini-3-flash", "gemini-2.5-flash", "gemini-2.0-flash"],
+      };
     }
 
     const scoreModel = (id: string): number => {
@@ -95,17 +95,43 @@ async function resolveBestGeminiModel(apiKey: string, tier: "fast" | "pro"): Pro
         else if (isPro) score += 200;
       }
 
-      if (isLatest) score += 20;
+      if (isLatest) score += 25;
       if (isPreview) score -= 5;
-      if (isExp) score -= 30;
+      if (isExp) score -= 40;
       return score;
     };
 
     const sorted = [...new Set(candidates)].sort((a, b) => scoreModel(b) - scoreModel(a));
-    return sorted.slice(0, 4);
-  } catch {
-    return ["gemini-3-flash", "gemini-2.5-flash"];
+    return { models: sorted.slice(0, 6) };
+  } catch (err) {
+    return {
+      models: ["gemini-3-flash", "gemini-2.5-flash"],
+      listError: err instanceof Error ? err.message : undefined,
+    };
   }
+}
+
+/** Garantisce turni strettamente alternati user / model per rispettare i vincoli Gemini REST API. */
+function buildAlternatingContents(history: HistoryRow[], latestUserText: string) {
+  const rawTurns = [
+    ...history.map((h) => ({
+      role: h.role === "assistant" ? ("model" as const) : ("user" as const),
+      text: h.content,
+    })),
+    { role: "user" as const, text: latestUserText },
+  ];
+
+  const merged: { role: "user" | "model"; parts: { text: string }[] }[] = [];
+  for (const turn of rawTurns) {
+    if (merged.length === 0 && turn.role === "model") continue;
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === turn.role) {
+      prev.parts[0].text += `\n\n${turn.text}`;
+    } else {
+      merged.push({ role: turn.role, parts: [{ text: turn.text }] });
+    }
+  }
+  return merged;
 }
 
 Deno.serve(async (req: Request) => {
@@ -137,19 +163,13 @@ Deno.serve(async (req: Request) => {
     }
 
     const body = await req.json().catch(() => ({}));
+    const mode = String(body.mode ?? "chat");
     const userMessage = String(body.message ?? "").trim();
     const contextSummary = String(body.contextSummary ?? "").trim();
     const fallbackUserKey = String(body.userApiKey ?? "").trim();
     const tier: "fast" | "pro" = body.tier === "pro" ? "pro" : "fast";
 
-    if (!userMessage) {
-      return new Response(JSON.stringify({ error: "Messaggio vuoto" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const apiKey = Deno.env.get("GEMINI_API_KEY") || fallbackUserKey;
+    const apiKey = fallbackUserKey || Deno.env.get("GEMINI_API_KEY") || "";
     if (!apiKey) {
       return new Response(
         JSON.stringify({
@@ -164,42 +184,57 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // Fetch last 14 messages for conversational memory
+    const { models: candidateModels, listError } = await resolveBestGeminiModels(apiKey, tier);
+    if (candidateModels.length === 0) {
+      return new Response(
+        JSON.stringify({
+          error: listError || "Chiave API Google AI non valida o nessun modello disponibile.",
+        }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
+
+    // Diagnostic connection test mode
+    if (mode === "test") {
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          availableModels: candidateModels,
+          selectedModel: candidateModels[0],
+        }),
+        {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
+
+    if (!userMessage) {
+      return new Response(JSON.stringify({ error: "Messaggio vuoto" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { data: historyData } = await userClient
       .from("advisor_messages")
       .select("role, content")
       .order("created_at", { ascending: false })
-      .limit(14);
+      .limit(12);
 
     const history = ((historyData ?? []) as HistoryRow[]).reverse();
+    const contents = buildAlternatingContents(
+      history,
+      `=== CONTESTO PORTAFOGLIO LIVE ===\n${contextSummary}\n=== DOMANDA UTENTE ===\n${userMessage}`,
+    );
 
-    // Persist user message
-    await userClient.from("advisor_messages").insert({
-      user_id: userRes.user.id,
-      role: "user",
-      content: userMessage,
-    });
-
-    const contents = [
-      ...history.map((h) => ({
-        role: h.role === "assistant" ? "model" : "user",
-        parts: [{ text: h.content }],
-      })),
-      {
-        role: "user",
-        parts: [
-          {
-            text: `=== CONTESTO PORTAFOGLIO LIVE ===\n${contextSummary}\n=== DOMANDA UTENTE ===\n${userMessage}`,
-          },
-        ],
-      },
-    ];
-
-    // Resolve active models live for this API key and try with automatic fallback
-    const candidateModels = await resolveBestGeminiModel(apiKey, tier);
     let replyText = "";
-    let usedModel = candidateModels[0] ?? "gemini";
+    let usedModel = candidateModels[0];
     let lastError = "Errore Gemini API";
+    const triedErrors: string[] = [];
 
     for (const modelId of candidateModels) {
       const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -213,35 +248,57 @@ Deno.serve(async (req: Request) => {
           contents,
           generationConfig: {
             temperature: 0.45,
-            maxOutputTokens: 1200,
+            maxOutputTokens: 1500,
           },
         }),
       });
 
       const geminiJson = await geminiRes.json().catch(() => ({}));
       if (geminiRes.ok) {
-        replyText =
-          geminiJson?.candidates?.[0]?.content?.parts
-            ?.map((p: { text?: string }) => p.text ?? "")
-            .join("")
-            .trim() || "Non sono riuscito a generare una risposta. Riprova tra poco.";
-        usedModel = modelId;
-        break;
+        const extracted = geminiJson?.candidates?.[0]?.content?.parts
+          ?.map((p: { text?: string }) => p.text ?? "")
+          .join("")
+          .trim();
+        if (extracted) {
+          replyText = extracted;
+          usedModel = modelId;
+          break;
+        }
+        lastError = `Risposta vuota da ${modelId}`;
+        triedErrors.push(`${modelId}: risposta vuota`);
+        continue;
       }
 
-      lastError = geminiJson?.error?.message || `Errore Gemini API (${geminiRes.status})`;
-      // Retry next candidate only on 404/400/429 (model unavailable or quota on that specific model)
-      if (![400, 404, 429].includes(geminiRes.status)) {
+      const errDetail = geminiJson?.error?.message || `HTTP ${geminiRes.status}`;
+      lastError = `${modelId}: ${errDetail}`;
+      triedErrors.push(lastError);
+      console.error("[portfolio-advisor] model failed:", lastError);
+
+      if (geminiRes.status === 401 || geminiRes.status === 403) {
         break;
       }
     }
 
     if (!replyText) {
-      return new Response(JSON.stringify({ error: lastError }), {
-        status: 502,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({
+          error: lastError,
+          attemptedModels: candidateModels,
+          details: triedErrors.slice(0, 3),
+        }),
+        {
+          status: 502,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
     }
+
+    // Persist BOTH user and assistant messages only AFTER Gemini succeeded (prevents orphaned rows)
+    await userClient.from("advisor_messages").insert({
+      user_id: userRes.user.id,
+      role: "user",
+      content: userMessage,
+    });
 
     const { data: inserted } = await userClient
       .from("advisor_messages")

@@ -129,3 +129,26 @@ export async function askPortfolioAdvisor(params: {
   }
   return data as { reply: string; usedModel?: string };
 }
+
+export async function testPortfolioAdvisorConnection(params: {
+  userApiKey?: string;
+  tier?: 'fast' | 'pro';
+}) {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error('Sessione scaduta.');
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/portfolio-advisor`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ mode: 'test', ...params }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || data.error || 'Connessione Google AI fallita');
+  }
+  return data as { ok: boolean; availableModels: string[]; selectedModel: string };
+}

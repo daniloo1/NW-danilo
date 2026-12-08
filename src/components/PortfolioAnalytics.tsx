@@ -22,7 +22,11 @@ import {
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { useFeedback } from '../context/FeedbackContext';
-import { askPortfolioAdvisor, supabase } from '../lib/supabase';
+import {
+  askPortfolioAdvisor,
+  supabase,
+  testPortfolioAdvisorConnection,
+} from '../lib/supabase';
 import {
   computePortfolioPerformance,
   computeRebalancePlan,
@@ -128,7 +132,13 @@ function MetricInfoButton({
   );
 }
 
-export function PortfolioAnalytics() {
+export function PortfolioAnalytics({
+  section = 'all',
+}: {
+  section?: 'top' | 'performance' | 'all';
+} = {}) {
+  const showTop = section === 'all' || section === 'top';
+  const showPerformance = section === 'all' || section === 'performance';
   const {
     userId,
     selectedYear,
@@ -137,8 +147,7 @@ export function PortfolioAnalytics() {
     assetGoals,
     assets,
     activePositions,
-    housePositions,
-    longTermPositions,
+    bankAccounts,
     assetPrices,
     assetTransactions,
     snapshots,
@@ -146,17 +155,29 @@ export function PortfolioAnalytics() {
     totalNetWorth,
     totalInvestmentsValue,
     totalLiquidity,
-    houseBankTotal,
     houseFundTotal,
     reloadAll,
   } = useFinance();
   const { toast, confirmDialog } = useFeedback();
 
   const savedCfg = settings?.target_allocation_json;
+  const scopeOptions = useMemo(() => {
+    const dynamicGoals =
+      assetGoals.length > 0
+        ? assetGoals.map((g) => ({
+            slug: g.slug,
+            label: g.label,
+            color: g.color,
+          }))
+        : [
+            { slug: 'long_term', label: 'Long-Term', color: '#30D158' },
+            { slug: 'house', label: 'Fondo Casa', color: '#38bdf8' },
+          ];
+    return [...dynamicGoals, { slug: 'total', label: 'Totale', color: '#e4e4e7' }];
+  }, [assetGoals]);
+
   const initialScope: AllocationScope =
-    savedCfg?.scope === 'house' || savedCfg?.scope === 'total' || savedCfg?.scope === 'long_term'
-      ? savedCfg.scope
-      : 'long_term';
+    savedCfg?.scope && savedCfg.scope !== 'investments' ? savedCfg.scope : 'long_term';
   const initialObjective: InvestorObjective =
     !savedCfg?.objective || savedCfg.objective === 'hybrid' ? 'long_term' : savedCfg.objective;
 
@@ -175,6 +196,7 @@ export function PortfolioAnalytics() {
     savedCfg?.activeStrategyLabel ?? '',
   );
   const [showPresets, setShowPresets] = useState(false);
+  const [showJustEtf, setShowJustEtf] = useState(true);
   const allocationCardRef = useRef<HTMLDivElement | null>(null);
 
   const [macroTargets, setMacroTargets] = useState<Record<string, number>>(() => ({
@@ -202,6 +224,9 @@ export function PortfolioAnalytics() {
     localStorage.getItem('nw-gemini-tier') === 'pro' ? 'pro' : 'fast',
   );
   const [lastUsedModel, setLastUsedModel] = useState<string | null>(null);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [testingKey, setTestingKey] = useState(false);
+  const [keyTestResult, setKeyTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   const defaultPacMonthly = useMemo(
@@ -240,33 +265,25 @@ export function PortfolioAnalytics() {
     }
   }, [chatMessages, sendingChat]);
 
-  const objectiveOptions = useMemo(() => {
-    const opts = assetGoals.map((g) => ({
-      value: g.slug,
-      label: g.label,
-    }));
-    if (opts.length === 0) {
-      opts.push(
-        { value: 'long_term', label: 'Long-Term' },
-        { value: 'house', label: 'Fondo Casa' },
-      );
-    }
-    if (!opts.some((o) => o.value === 'total')) {
-      opts.push({ value: 'total', label: 'Totale (Patrimonio Completo)' });
-    }
-    return opts;
-  }, [assetGoals]);
-
-  const objectiveLabel = useMemo(
-    () => objectiveOptions.find((o) => o.value === objective)?.label ?? objective,
-    [objectiveOptions, objective],
+  const activeScopeObj = useMemo(
+    () => scopeOptions.find((s) => s.slug === scope) ?? scopeOptions[0],
+    [scopeOptions, scope],
   );
+  const activeScopeLabel = activeScopeObj?.label ?? scope;
 
   const scopedPositions = useMemo(() => {
-    if (scope === 'long_term') return longTermPositions;
-    if (scope === 'house') return housePositions;
-    return activePositions;
-  }, [scope, longTermPositions, housePositions, activePositions]);
+    if (scope === 'total') return activePositions;
+    return activePositions.filter(
+      (p) => (p.asset.goal_tag ?? p.asset.bucket ?? 'long_term') === scope,
+    );
+  }, [scope, activePositions]);
+
+  const scopedLiquidity = useMemo(() => {
+    if (scope === 'total') return totalLiquidity;
+    return bankAccounts
+      .filter((b) => (b.goal_tag ?? b.bucket) === scope)
+      .reduce((acc, b) => acc + Number(b.current_balance), 0);
+  }, [scope, totalLiquidity, bankAccounts]);
 
   // Initialize default asset targets proportionally if empty
   useEffect(() => {
@@ -365,9 +382,7 @@ export function PortfolioAnalytics() {
   );
 
   // Build Rebalance input items respecting selected scope
-  const includeLiquidity = scope === 'total' || scope === 'house';
-  const scopedLiquidity =
-    scope === 'house' ? houseBankTotal : scope === 'total' ? totalLiquidity : 0;
+  const includeLiquidity = scope === 'total' || scope === 'house' || scopedLiquidity > 0;
   const visibleMacros = useMemo(
     () => (includeLiquidity ? MACRO_ORDER : MACRO_ORDER.filter((m) => m.key !== 'Liquidità')),
     [includeLiquidity],
@@ -424,8 +439,7 @@ export function PortfolioAnalytics() {
     () =>
       generateDynamicAdvice({
         objective: scope,
-        objectiveLabel:
-          scope === 'house' ? 'Fondo Casa' : scope === 'long_term' ? 'Long-Term' : 'Totale',
+        objectiveLabel: activeScopeLabel,
         riskProfile,
         horizonYears,
         stylePreference,
@@ -438,6 +452,7 @@ export function PortfolioAnalytics() {
         depositEur,
       }),
     [
+      activeScopeLabel,
       riskProfile,
       horizonYears,
       stylePreference,
@@ -451,9 +466,9 @@ export function PortfolioAnalytics() {
     ],
   );
 
-  // Match curated JustETF recommendations against user's active positions
-  const etfAdviceRows = useMemo(() => {
-    return JUSTETF_CATALOG.map((etf) => {
+  // Match curated JustETF recommendations against user's active positions (split into Owned vs Missing)
+  const { ownedEtfs, missingEtfs } = useMemo(() => {
+    const enriched = JUSTETF_CATALOG.map((etf) => {
       const ownedPos = activePositions.find((p) => {
         const hay = `${p.asset.name} ${p.asset.ticker_yahoo}`.toUpperCase();
         return etf.matchKeywords.some((kw) => hay.includes(kw.toUpperCase()));
@@ -465,6 +480,13 @@ export function PortfolioAnalytics() {
         classTargetPct,
       };
     });
+    const owned = enriched
+      .filter((e) => Boolean(e.ownedPos))
+      .sort((a, b) => (b.ownedPos?.marketValueEur ?? 0) - (a.ownedPos?.marketValueEur ?? 0));
+    const missing = enriched
+      .filter((e) => !e.ownedPos)
+      .sort((a, b) => b.classTargetPct - a.classTargetPct);
+    return { ownedEtfs: owned, missingEtfs: missing };
   }, [activePositions, macroTargets]);
 
   const updateTarget = (id: string, val: string) => {
@@ -587,7 +609,7 @@ export function PortfolioAnalytics() {
       buildAntigravityBriefing({
         selectedYear,
         objective,
-        objectiveLabel,
+        objectiveLabel: activeScopeLabel,
         riskProfile,
         horizonYears,
         scope,
@@ -607,7 +629,7 @@ export function PortfolioAnalytics() {
     [
       selectedYear,
       objective,
-      objectiveLabel,
+      activeScopeLabel,
       riskProfile,
       horizonYears,
       scope,
@@ -650,6 +672,7 @@ export function PortfolioAnalytics() {
       created_at: new Date().toISOString(),
     };
     setChatMessages((prev) => [...prev, optimisticUserMsg]);
+    setChatError(null);
     if (!textOverride) setChatInput('');
     setSendingChat(true);
 
@@ -674,17 +697,42 @@ export function PortfolioAnalytics() {
     } catch (err) {
       const e = err as Error & { code?: string };
       setChatMessages((prev) => prev.filter((m) => m.id !== optimisticUserMsg.id));
+      const errText = e.message || 'Errore nella risposta AI';
+      setChatError(errText);
       if (e.code === 'MISSING_API_KEY') {
         setShowKeyBox(true);
         toast({
-          message: 'Inserisci una Gemini API Key gratuita (o usa "Copia Briefing per Antigravity")',
+          message: 'Inserisci una Gemini API Key (o usa "Copia per Antigravity")',
           type: 'info',
         });
       } else {
-        toast({ message: e.message || 'Errore nella risposta AI', type: 'error' });
+        toast({ message: errText, type: 'error' });
       }
     } finally {
       setSendingChat(false);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setTestingKey(true);
+    setKeyTestResult(null);
+    try {
+      const res = await testPortfolioAdvisorConnection({
+        userApiKey: geminiKey.trim() || undefined,
+        tier: geminiTier,
+      });
+      setLastUsedModel(res.selectedModel);
+      setKeyTestResult({
+        ok: true,
+        text: `Connesso! Modello attivo: ${res.selectedModel} (${res.availableModels.length} modelli disponibili)`,
+      });
+    } catch (err) {
+      setKeyTestResult({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Test connessione fallito',
+      });
+    } finally {
+      setTestingKey(false);
     }
   };
 
@@ -717,6 +765,7 @@ export function PortfolioAnalytics() {
   return (
     <div className="space-y-6">
       {/* 1. Performance Storica (XIRR / MWR & TWR) + Benchmark + Diagnostica */}
+      {showPerformance && (
       <div className="lg-card p-5 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
@@ -921,7 +970,10 @@ export function PortfolioAnalytics() {
           </ResponsiveContainer>
         </div>
       </div>
+      )}
 
+      {showTop && (
+      <>
       {/* 2. Asset Allocation, Integrated Strategy Builder & Risk-Colored Presets */}
       <div ref={allocationCardRef} className="lg-card p-5 space-y-5 scroll-mt-6">
         {/* Tier 1: Title + Primary / Secondary Actions */}
@@ -964,48 +1016,45 @@ export function PortfolioAnalytics() {
           </div>
         </div>
 
-        {/* Tier 2: Color-Coded Scope & View Mode Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-white/[0.06]">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-              Categoria
+        {/* Tier 2: Prominent Scalable Project Category Selector & View Mode */}
+        <div className="rounded-2xl border border-white/[0.1] bg-white/[0.03] p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-300 shrink-0">
+              Progetto / Categoria
             </span>
-            <div className="lg-segmented">
-              <button
-                type="button"
-                onClick={() => handleScopeChange('long_term')}
-                className={`lg-segmented-btn !py-1 !px-3 !text-xs ${
-                  scope === 'long_term'
-                    ? '!bg-[#30D158]/20 !text-[#30D158] !border-[#30D158]/35'
-                    : ''
-                }`}
-              >
-                Long-Term
-              </button>
-              <button
-                type="button"
-                onClick={() => handleScopeChange('house')}
-                className={`lg-segmented-btn !py-1 !px-3 !text-xs ${
-                  scope === 'house'
-                    ? '!bg-sky-500/20 !text-sky-300 !border-sky-500/35'
-                    : ''
-                }`}
-              >
-                Fondo Casa
-              </button>
-              <button
-                type="button"
-                onClick={() => handleScopeChange('total')}
-                className={`lg-segmented-btn !py-1 !px-3 !text-xs ${
-                  scope === 'total' ? 'lg-segmented-btn-active' : ''
-                }`}
-              >
-                Totale
-              </button>
+            <div className="lg-segmented flex-wrap !p-1">
+              {scopeOptions.map((opt) => {
+                const isActive = scope === opt.slug;
+                return (
+                  <button
+                    key={opt.slug}
+                    type="button"
+                    onClick={() => handleScopeChange(opt.slug)}
+                    className={`lg-segmented-btn !py-1.5 !px-3.5 !text-xs sm:!text-[13px] font-semibold ${
+                      isActive ? 'lg-segmented-btn-active' : ''
+                    }`}
+                    style={
+                      isActive && opt.slug !== 'total'
+                        ? {
+                            backgroundColor: `${opt.color}28`,
+                            borderColor: `${opt.color}70`,
+                            color: '#ffffff',
+                          }
+                        : undefined
+                    }
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: opt.color }}
+                    />
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 shrink-0">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               Vista
             </span>
@@ -1013,7 +1062,7 @@ export function PortfolioAnalytics() {
               <button
                 type="button"
                 onClick={() => setMode('macro')}
-                className={`lg-segmented-btn !py-1 !px-3 !text-xs ${
+                className={`lg-segmented-btn !py-1.5 !px-3 !text-xs ${
                   mode === 'macro'
                     ? '!bg-purple-500/20 !text-purple-200 !border-purple-400/35'
                     : ''
@@ -1024,7 +1073,7 @@ export function PortfolioAnalytics() {
               <button
                 type="button"
                 onClick={() => setMode('asset')}
-                className={`lg-segmented-btn !py-1 !px-3 !text-xs ${
+                className={`lg-segmented-btn !py-1.5 !px-3 !text-xs ${
                   mode === 'asset'
                     ? '!bg-purple-500/20 !text-purple-200 !border-purple-400/35'
                     : ''
@@ -1122,9 +1171,7 @@ export function PortfolioAnalytics() {
                 </div>
                 <p className="text-[11px] text-zinc-400">
                   Scegli rischio, stile e orizzonte per generare pesi ideali dedicati a{' '}
-                  <strong className="text-zinc-200">
-                    {scope === 'house' ? 'Fondo Casa' : scope === 'long_term' ? 'Long-Term' : 'Totale'}
-                  </strong>
+                  <strong className="text-zinc-200">{activeScopeLabel}</strong>
                 </p>
               </div>
             </div>
@@ -1134,7 +1181,7 @@ export function PortfolioAnalytics() {
               className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-xl text-xs font-semibold bg-purple-500 hover:bg-purple-400 text-white transition cursor-pointer shrink-0 shadow-md shadow-purple-950/40"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              Applica Pesi Ideali ({scope === 'house' ? 'Casa' : scope === 'long_term' ? 'Long-Term' : 'Totale'})
+              Applica Pesi Ideali ({activeScopeLabel})
             </button>
           </div>
 
@@ -1270,11 +1317,9 @@ export function PortfolioAnalytics() {
               <div className="text-[11px] text-zinc-400">
                 Categoria attiva:{' '}
                 <strong className="text-zinc-200">
-                  {scope === 'long_term'
-                    ? 'Long-Term (solo investimenti Long-Term)'
-                    : scope === 'house'
-                    ? 'Fondo Casa (asset + conti taggati Casa)'
-                    : 'Totale (tutti gli investimenti + liquidità)'}
+                  {scope === 'total'
+                    ? 'Totale (tutti gli investimenti + liquidità)'
+                    : `${activeScopeLabel} (asset${includeLiquidity ? ' + conti' : ''} taggati ${activeScopeLabel})`}
                 </strong>
               </div>
             </div>
@@ -1401,7 +1446,7 @@ export function PortfolioAnalytics() {
         </div>
       </div>
 
-      {/* 2b. Analisi & Consigli ETF UCITS (con collegamenti diretti JustETF) */}
+      {/* 2b. Collapsible Analisi & Consigli ETF UCITS (2 Categorie + JustETF) */}
       <div className="lg-card p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -1410,88 +1455,163 @@ export function PortfolioAnalytics() {
               Analisi &amp; Consigli ETF Migliori (JustETF)
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Verifica se hai già in portafoglio i migliori ETF UCITS per la tua strategia o scopri le alternative su JustETF
+              {ownedEtfs.length} ETF top già nel tuo portafoglio • {missingEtfs.length} alternative consigliate su JustETF
             </p>
           </div>
-          <a
-            href="https://www.justetf.com/it/search.html?search=ETFS"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-xl text-xs font-semibold bg-sky-500/12 border border-sky-500/30 text-sky-300 hover:bg-sky-500/20 transition shrink-0"
-          >
-            Esplora su JustETF
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href="https://www.justetf.com/it/search.html?search=ETFS"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold bg-sky-500/12 border border-sky-500/30 text-sky-300 hover:bg-sky-500/20 transition"
+            >
+              Esplora JustETF
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <button
+              type="button"
+              onClick={() => setShowJustEtf((v) => !v)}
+              className="lg-btn lg-btn-secondary h-8 px-3 text-xs"
+            >
+              {showJustEtf ? 'Minimizza' : 'Espandi'}
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${showJustEtf ? 'rotate-180' : ''}`}
+              />
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {etfAdviceRows.map((etf) => {
-            const isOwned = Boolean(etf.ownedPos);
-            const isNeeded = !isOwned && etf.classTargetPct > 0;
-            return (
-              <div
-                key={etf.isin}
-                className={`rounded-2xl border p-3.5 space-y-2 transition ${
-                  isOwned
-                    ? 'border-[#30D158]/30 bg-[#30D158]/[0.05]'
-                    : isNeeded
-                    ? 'border-sky-500/25 bg-sky-500/[0.04]'
-                    : 'border-white/[0.07] bg-white/[0.02]'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-semibold text-white text-xs sm:text-sm">
-                        {etf.ticker}
-                      </span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-300">
-                        {etf.macroClass}
-                      </span>
-                      <span className="text-[10px] lg-num text-zinc-400">TER {etf.ter}</span>
-                    </div>
-                    <div className="text-xs text-zinc-300 truncate mt-0.5">{etf.name}</div>
-                  </div>
-                  {isOwned ? (
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#30D158]/20 text-[#30D158] border border-[#30D158]/35 shrink-0">
-                      ✓ Già tuo (Ottimo)
-                    </span>
-                  ) : isNeeded ? (
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/35 shrink-0">
-                      Consigliato ({etf.classTargetPct}%)
-                    </span>
-                  ) : (
-                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 shrink-0">
-                      {etf.role}
-                    </span>
-                  )}
-                </div>
-
-                <p className="text-[11px] text-zinc-400 leading-relaxed">{etf.why}</p>
-
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06] text-[11px]">
-                  <span className="font-mono text-zinc-500">
-                    ISIN: {etf.isin}
-                    {etf.ownedPos && (
-                      <span className="ml-2 text-[#30D158] font-sans font-semibold privacy-blur">
-                        • {formatEur(etf.ownedPos.marketValueEur, 0)}
-                      </span>
-                    )}
-                  </span>
-                  <a
-                    href={etf.justEtfUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-medium shrink-0"
-                  >
-                    Scheda JustETF
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
+        {showJustEtf && (
+          <div className="space-y-5 pt-1">
+            {/* Categoria 1: Consigliati che hai già in portafoglio */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#30D158]">
+                  1. Già nel tuo portafoglio (Migliori scelte confermate — {ownedEtfs.length})
+                </span>
               </div>
-            );
-          })}
-        </div>
+              {ownedEtfs.length === 0 ? (
+                <div className="text-xs text-zinc-400 lg-card-nested p-3">
+                  Nessuno degli ETF del catalogo principale è ancora presente nel tuo portafoglio.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {ownedEtfs.map((etf) => (
+                    <div
+                      key={etf.isin}
+                      className="rounded-2xl border border-[#30D158]/30 bg-[#30D158]/[0.05] p-3.5 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-white text-xs sm:text-sm">
+                              {etf.ticker}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-300">
+                              {etf.macroClass}
+                            </span>
+                            <span className="text-[10px] lg-num text-zinc-400">TER {etf.ter}</span>
+                          </div>
+                          <div className="text-xs text-zinc-300 truncate mt-0.5">{etf.name}</div>
+                        </div>
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#30D158]/20 text-[#30D158] border border-[#30D158]/35 shrink-0">
+                          ✓ Già tuo
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-zinc-400 leading-relaxed">{etf.why}</p>
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06] text-[11px]">
+                        <span className="font-mono text-zinc-500">
+                          ISIN: {etf.isin}
+                          {etf.ownedPos && (
+                            <span className="ml-2 text-[#30D158] font-sans font-semibold privacy-blur">
+                              • {formatEur(etf.ownedPos.marketValueEur, 0)}
+                            </span>
+                          )}
+                        </span>
+                        <a
+                          href={etf.justEtfUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-medium shrink-0"
+                        >
+                          Scheda JustETF
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Categoria 2: Consigliati per la tua strategia che ancora non hai */}
+            <div className="space-y-2.5 pt-2 border-t border-white/[0.06]">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                  2. Consigliati per la tua strategia che non hai ancora ({missingEtfs.length})
+                </span>
+              </div>
+              {missingEtfs.length === 0 ? (
+                <div className="text-xs text-[#30D158] lg-card-nested p-3">
+                  Hai già in portafoglio tutti gli strumenti principali del catalogo!
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {missingEtfs.map((etf) => {
+                    const isTargeted = etf.classTargetPct > 0;
+                    return (
+                      <div
+                        key={etf.isin}
+                        className={`rounded-2xl border p-3.5 space-y-2 ${
+                          isTargeted
+                            ? 'border-sky-500/30 bg-sky-500/[0.05]'
+                            : 'border-white/[0.07] bg-white/[0.02]'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-semibold text-white text-xs sm:text-sm">
+                                {etf.ticker}
+                              </span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-300">
+                                {etf.macroClass}
+                              </span>
+                              <span className="text-[10px] lg-num text-zinc-400">TER {etf.ter}</span>
+                            </div>
+                            <div className="text-xs text-zinc-300 truncate mt-0.5">{etf.name}</div>
+                          </div>
+                          {isTargeted ? (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/35 shrink-0">
+                              Target {etf.classTargetPct}%
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-400 shrink-0">
+                              {etf.role}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-zinc-400 leading-relaxed">{etf.why}</p>
+                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06] text-[11px]">
+                          <span className="font-mono text-zinc-500">ISIN: {etf.isin}</span>
+                          <a
+                            href={etf.justEtfUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-medium shrink-0"
+                          >
+                            Scheda JustETF
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 3. Full-Width AI Portfolio Coach + Google AI Pro/Ultra Credits Setup */}
@@ -1604,24 +1724,63 @@ export function PortfolioAnalytics() {
                   Crea una <strong className="text-white">Gemini API Key</strong> su quel progetto e incollala qui sotto (rimane salvata sul tuo dispositivo e scala direttamente dai tuoi crediti Google).
                 </li>
               </ol>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <input
                   type="password"
                   placeholder="AIza..."
                   value={geminiKey}
                   onChange={(e) => setGeminiKey(e.target.value)}
-                  className="lg-input flex-1 h-9 px-3 text-xs font-mono"
+                  className="lg-input flex-1 min-w-[200px] h-9 px-3 text-xs font-mono"
                 />
                 <button
+                  type="button"
+                  onClick={handleTestConnection}
+                  disabled={testingKey || !geminiKey.trim()}
+                  className="lg-btn lg-btn-secondary h-9 px-3 text-xs shrink-0 disabled:opacity-50"
+                >
+                  {testingKey ? 'Verifica...' : 'Testa Connessione'}
+                </button>
+                <button
                   type="submit"
-                  className="inline-flex items-center justify-center h-9 px-4 rounded-xl text-xs font-semibold bg-[#30D158] hover:bg-[#3be065] text-zinc-950 transition cursor-pointer"
+                  className="inline-flex items-center justify-center h-9 px-4 rounded-xl text-xs font-semibold bg-[#30D158] hover:bg-[#3be065] text-zinc-950 transition cursor-pointer shrink-0"
                 >
                   Salva Chiave
                 </button>
               </div>
+              {keyTestResult && (
+                <div
+                  className={`rounded-xl px-3 py-2 text-xs border ${
+                    keyTestResult.ok
+                      ? 'bg-[#30D158]/15 border-[#30D158]/35 text-[#30D158]'
+                      : 'bg-[#FF453A]/15 border-[#FF453A]/35 text-[#FF453A]'
+                  }`}
+                >
+                  {keyTestResult.text}
+                </div>
+              )}
             </form>
           )}
         </div>
+
+        {/* Inline Error Diagnostic Alert */}
+        {chatError && (
+          <div className="rounded-xl border border-[#FF453A]/35 bg-[#FF453A]/10 px-3.5 py-2.5 text-xs text-rose-200 flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="h-4 w-4 text-[#FF453A] shrink-0 mt-0.5" />
+              <div>
+                <div className="font-semibold text-white">Risposta AI non ricevuta</div>
+                <div className="text-[11px] opacity-90 mt-0.5">{chatError}</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setChatError(null)}
+              className="text-rose-300 hover:text-white cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Chat Thread */}
         <div
@@ -1700,6 +1859,8 @@ export function PortfolioAnalytics() {
           </button>
         </form>
       </div>
+      </>
+      )}
 
       {/* Glossary / Metrics Explanation Modal */}
       {glossaryOpen && (

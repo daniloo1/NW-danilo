@@ -9,6 +9,7 @@ import { EurAmount } from '../components/EurAmount';
 export function StrategyPage() {
   const {
     settings,
+    assetGoals,
     totalNetWorth,
     houseFundTotal,
     longTermValue,
@@ -17,8 +18,15 @@ export function StrategyPage() {
     pacPlans,
   } = useFinance();
 
+  const houseGoalObj = assetGoals.find((g) => g.slug === 'house');
+  const ltGoalObj = assetGoals.find((g) => g.slug === 'long_term');
+  const houseLabel = houseGoalObj?.label ?? 'Fondo Casa';
+  const ltLabel = ltGoalObj?.label ?? 'Long-Term';
+
   const nwGoal = settings?.nw_goal_eur ?? 100000;
-  const houseGoal = settings?.house_goal_eur ?? 35000;
+  const houseGoal = houseGoalObj?.target_eur
+    ? Number(houseGoalObj.target_eur)
+    : settings?.house_goal_eur ?? 35000;
   const totalPacMonthly = pacPlans
     .filter((p) => p.is_active)
     .reduce((acc, p) => acc + Number(p.monthly_amount_eur), 0);
@@ -36,7 +44,7 @@ export function StrategyPage() {
             Strategia &amp; Simulatore PAC
           </h1>
           <p className="hidden sm:block text-sm text-zinc-400">
-            Asset Allocation dinamica, ribilanciamento smart senza vendere, AI Coach e proiezioni PAC future
+            Asset Allocation dinamica, consigli ETF JustETF, AI Coach, Simulatore Milestone e Performance XIRR/TWR
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -68,21 +76,24 @@ export function StrategyPage() {
 
         <div className="lg-card p-4 space-y-1.5">
           <div className="flex items-center justify-between gap-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-            <span>Fondo Casa</span>
+            <span className="truncate">{houseLabel}</span>
             <span className="lg-num text-sky-400">{housePct.toFixed(1)}%</span>
           </div>
           <EurAmount value={houseFundTotal} className="text-lg sm:text-xl font-bold text-white" />
           <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
             <div
-              className="h-full rounded-full bg-sky-400 transition-all"
-              style={{ width: `${housePct}%` }}
+              className="h-full rounded-full transition-all"
+              style={{
+                width: `${housePct}%`,
+                backgroundColor: houseGoalObj?.color ?? '#38bdf8',
+              }}
             />
           </div>
         </div>
 
         <div className="lg-card p-4 space-y-1.5">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-            Capitale Long-Term
+          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400 truncate">
+            Capitale {ltLabel}
           </div>
           <div className="flex flex-wrap items-baseline gap-1.5">
             <EurAmount value={longTermValue} className="text-lg sm:text-xl font-bold text-white" />
@@ -115,8 +126,14 @@ export function StrategyPage() {
         </div>
       </div>
 
-      <PortfolioAnalytics />
+      {/* 1. Asset Allocation, JustETF Advice & AI Coach */}
+      <PortfolioAnalytics section="top" />
+
+      {/* 2. Simulatore PAC & Milestone Planner */}
       <PacSimulator />
+
+      {/* 3. Performance Pesata nel Tempo & Benchmark (a fine pagina) */}
+      <PortfolioAnalytics section="performance" />
     </div>
   );
 }
