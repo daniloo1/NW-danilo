@@ -185,6 +185,31 @@ describe('simulatePacProjection', () => {
     expect(res.totalGain).toBeCloseTo(0, 2);
     expect(res.monthsToTarget).toBe(12); // Month 12: 10000 + 6000 = 16000 (+1000 extra = 17000 >= 16000)
   });
+
+  it('simulates house purchase milestone outflow and post-purchase PAC redirection', () => {
+    const res = simulatePacProjection({
+      initialCapital: 20000,
+      monthlyContribution: 1000,
+      annualExtra: 0,
+      annualReturnPct: 0,
+      years: 4,
+      houseMilestone: {
+        enabled: true,
+        year: 2,
+        downPaymentEur: 35000,
+        postMonthlyContribution: 500,
+      },
+    });
+    // At year 2: 20000 + 24*1000 = 44000 -> -35000 = 9000 remaining
+    expect(res.milestoneSummary).not.toBeNull();
+    expect(res.milestoneSummary!.covered).toBe(true);
+    expect(res.milestoneSummary!.balanceBefore).toBeCloseTo(44000, 2);
+    expect(res.milestoneSummary!.balanceAfter).toBeCloseTo(9000, 2);
+    // Years 3-4: 9000 + 24*500 = 21000
+    expect(res.finalValue).toBeCloseTo(21000, 2);
+    // Baseline without house: 20000 + 48*1000 = 68000
+    expect(res.baselineFinalValue).toBeCloseTo(68000, 2);
+  });
 });
 
 describe('computeXirr & computePortfolioPerformance', () => {

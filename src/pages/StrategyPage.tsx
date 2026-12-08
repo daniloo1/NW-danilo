@@ -1,13 +1,10 @@
-import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Briefcase, Calculator, Compass, Layers } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Briefcase } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { formatPct } from '../lib/financeMath';
 import { PortfolioAnalytics } from '../components/PortfolioAnalytics';
 import { PacSimulator } from '../components/PacSimulator';
 import { EurAmount } from '../components/EurAmount';
-
-type StrategySection = 'all' | 'strategy' | 'simulator';
 
 export function StrategyPage() {
   const {
@@ -19,12 +16,6 @@ export function StrategyPage() {
     longTermPnl,
     pacPlans,
   } = useFinance();
-
-  const [searchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab');
-  const [section, setSection] = useState<StrategySection>(
-    initialTab === 'simulator' || initialTab === 'strategy' ? initialTab : 'all',
-  );
 
   const nwGoal = settings?.nw_goal_eur ?? 100000;
   const houseGoal = settings?.house_goal_eur ?? 35000;
@@ -124,36 +115,8 @@ export function StrategyPage() {
         </div>
       </div>
 
-      {/* Section Switcher */}
-      <div className="lg-segmented w-full sm:w-fit">
-        <button
-          type="button"
-          onClick={() => setSection('all')}
-          className={`lg-segmented-btn ${section === 'all' ? 'lg-segmented-btn-active' : ''}`}
-        >
-          <Layers className="h-3.5 w-3.5" />
-          Vista Completa
-        </button>
-        <button
-          type="button"
-          onClick={() => setSection('strategy')}
-          className={`lg-segmented-btn ${section === 'strategy' ? 'lg-segmented-btn-active' : ''}`}
-        >
-          <Compass className="h-3.5 w-3.5" />
-          Strategia &amp; AI Coach
-        </button>
-        <button
-          type="button"
-          onClick={() => setSection('simulator')}
-          className={`lg-segmented-btn ${section === 'simulator' ? 'lg-segmented-btn-active' : ''}`}
-        >
-          <Calculator className="h-3.5 w-3.5" />
-          Simulatore PAC
-        </button>
-      </div>
-
-      {(section === 'all' || section === 'strategy') && <PortfolioAnalytics />}
-      {(section === 'all' || section === 'simulator') && <PacSimulator />}
+      <PortfolioAnalytics />
+      <PacSimulator />
     </div>
   );
 }

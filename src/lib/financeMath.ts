@@ -336,18 +336,36 @@ export interface PacProjectionPoint {
   label: string;
   contributed: number;
   value: number;
+  baselineValue?: number;
   gain: number;
+}
+
+export interface HouseMilestoneConfig {
+  enabled: boolean;
+  year: number;
+  downPaymentEur: number;
+  postMonthlyContribution?: number;
+}
+
+export interface HouseMilestoneSummary {
+  year: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  shortfallEur: number;
+  covered: boolean;
 }
 
 export interface PacSimulationResult {
   points: PacProjectionPoint[];
   finalValue: number;
+  baselineFinalValue: number;
   totalContributed: number;
   totalGain: number;
   monthsToTarget: number | null;
+  milestoneSummary: HouseMilestoneSummary | null;
 }
 
-/** Simula la crescita composta di un PAC mensile più eventuale quota annuale (es. tredicesima). */
+/** Simula la crescita composta di un PAC mensile più eventuale quota annuale (es. tredicesima) ed eventuale milestone Acquisto Casa. */
 export function simulatePacProjection(params: {
   initialCapital: number;
   monthlyContribution: number;
@@ -355,6 +373,7 @@ export function simulatePacProjection(params: {
   annualReturnPct: number;
   years: number;
   targetAmount?: number;
+  houseMilestone?: HouseMilestoneConfig;
 }): PacSimulationResult {
   const {
     initialCapital,
@@ -363,14 +382,29 @@ export function simulatePacProjection(params: {
     annualReturnPct,
     years,
     targetAmount = 0,
+    houseMilestone,
   } = params;
 
   const totalMonths = Math.max(1, Math.round(years * 12));
   const monthlyRate = annualReturnPct / 100 / 12;
 
+  const milestoneActive =
+    Boolean(houseMilestone?.enabled) &&
+    (houseMilestone?.year ?? 0) >= 1 &&
+    (houseMilestone?.year ?? 0) <= years &&
+    (houseMilestone?.downPaymentEur ?? 0) > 0;
+  const milestoneMonth = milestoneActive ? Math.round((houseMilestone?.year ?? 1) * 12) : -1;
+  const downPayment = milestoneActive ? Math.max(0, houseMilestone?.downPaymentEur ?? 0) : 0;
+  const postMonthly =
+    milestoneActive && houseMilestone?.postMonthlyContribution !== undefined
+      ? Math.max(0, houseMilestone.postMonthlyContribution)
+      : Math.max(0, monthlyContribution);
+
   let balance = Math.max(0, initialCapital);
+  let baselineBalance = Math.max(0, initialCapital);
   let contributed = Math.max(0, initialCapital);
   let monthsToTarget: number | null = targetAmount > 0 && balance >= targetAmount ? 0 : null;
+  let milestoneSummary: HouseMilestoneSummary | null = null;
 
   const points: PacProjectionPoint[] = [
     {
@@ -378,17 +412,37 @@ export function simulatePacProjection(params: {
       label: 'Oggi',
       contributed: Math.round(contributed),
       value: Math.round(balance),
+      ...(milestoneActive ? { baselineValue: Math.round(baselineBalance) } : {}),
       gain: 0,
     },
   ];
 
   for (let m = 1; m <= totalMonths; m++) {
-    balance = balance * (1 + monthlyRate) + Math.max(0, monthlyContribution);
-    contributed += Math.max(0, monthlyContribution);
+    const activeMonthly =
+      milestoneActive && m > milestoneMonth ? postMonthly : Math.max(0, monthlyContribution);
+
+    balance = balance * (1 + monthlyRate) + activeMonthly;
+    baselineBalance = baselineBalance * (1 + monthlyRate) + Math.max(0, monthlyContribution);
+    contributed += activeMonthly;
 
     if (m % 12 === 0 && annualExtra > 0) {
       balance += annualExtra;
+      baselineBalance += annualExtra;
       contributed += annualExtra;
+    }
+
+    if (milestoneActive && m === milestoneMonth) {
+      const balanceBefore = balance;
+      const shortfallEur = Math.max(0, downPayment - balanceBefore);
+      balance = Math.max(0, balanceBefore - downPayment);
+      contributed = Math.max(0, contributed - Math.min(balanceBefore, downPayment));
+      milestoneSummary = {
+        year: houseMilestone!.year,
+        balanceBefore,
+        balanceAfter: balance,
+        shortfallEur,
+        covered: shortfallEur <= 0,
+      };
     }
 
     if (monthsToTarget === null && targetAmount > 0 && balance >= targetAmount) {
@@ -402,6 +456,7 @@ export function simulatePacProjection(params: {
         label: `Anno ${yr}`,
         contributed: Math.round(contributed),
         value: Math.round(balance),
+        ...(milestoneActive ? { baselineValue: Math.round(baselineBalance) } : {}),
         gain: Math.round(balance - contributed),
       });
     }
@@ -410,9 +465,11 @@ export function simulatePacProjection(params: {
   return {
     points,
     finalValue: balance,
+    baselineFinalValue: baselineBalance,
     totalContributed: contributed,
     totalGain: balance - contributed,
     monthsToTarget,
+    milestoneSummary,
   };
 }
 

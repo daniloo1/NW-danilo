@@ -125,6 +125,41 @@ export const ALLOCATION_PRESETS: AllocationPreset[] = [
   },
 ];
 
+/** Stima rendimento annuo atteso e volatilità media ponderata di una distribuzione target. */
+export function estimateStrategyMetrics(targets: Record<string, number>): {
+  expectedReturnPct: number;
+  volatilityLabel: 'Bassa' | 'Moderata' | 'Media' | 'Alta';
+} {
+  const expectedByClass: Record<string, number> = {
+    Azionario: 7.5,
+    'Oro & ETC': 4.5,
+    Crypto: 11.0,
+    'Obbligazioni & Monetario': 3.2,
+    Liquidità: 1.0,
+  };
+  const volByClass: Record<string, number> = {
+    Azionario: 16,
+    'Oro & ETC': 12,
+    Crypto: 45,
+    'Obbligazioni & Monetario': 3,
+    Liquidità: 0,
+  };
+  let totalW = 0;
+  let retSum = 0;
+  let volSum = 0;
+  for (const [k, w] of Object.entries(targets)) {
+    const weight = Math.max(0, Number(w) || 0);
+    totalW += weight;
+    retSum += weight * (expectedByClass[k] ?? 4.0);
+    volSum += weight * (volByClass[k] ?? 8.0);
+  }
+  const expectedReturnPct = totalW > 0 ? retSum / totalW : 0;
+  const avgVol = totalW > 0 ? volSum / totalW : 0;
+  const volatilityLabel =
+    avgVol < 5 ? 'Bassa' : avgVol < 9.5 ? 'Moderata' : avgVol < 14 ? 'Media' : 'Alta';
+  return { expectedReturnPct, volatilityLabel };
+}
+
 /** Adatta un preset allo scope corrente (se la Liquidità è esclusa, riscala gli altri pesi a 100%). */
 export function adaptPresetToScope(
   targets: Record<string, number>,

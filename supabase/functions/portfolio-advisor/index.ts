@@ -53,6 +53,11 @@ Deno.serve(async (req: Request) => {
     const userMessage = String(body.message ?? "").trim();
     const contextSummary = String(body.contextSummary ?? "").trim();
     const fallbackUserKey = String(body.userApiKey ?? "").trim();
+    const requestedModel = String(body.model ?? "gemini-2.5-flash").trim();
+    const ALLOWED_MODELS = new Set(["gemini-2.5-flash", "gemini-2.5-pro"]);
+    const selectedModel = ALLOWED_MODELS.has(requestedModel)
+      ? requestedModel
+      : "gemini-2.5-flash";
 
     if (!userMessage) {
       return new Response(JSON.stringify({ error: "Messaggio vuoto" }), {
@@ -107,7 +112,7 @@ Deno.serve(async (req: Request) => {
       },
     ];
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const geminiRes = await fetch(geminiUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

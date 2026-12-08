@@ -3,13 +3,13 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis
 import {
   AlertTriangle,
   ArrowRight,
-  ArrowUp,
   BookOpen,
   Bot,
   Check,
   ChevronDown,
   Compass,
   Copy,
+  ExternalLink,
   Info,
   KeyRound,
   Scale,
@@ -37,6 +37,7 @@ import {
   ALLOCATION_PRESETS,
   analyzePortfolioDataQuality,
   buildAntigravityBriefing,
+  estimateStrategyMetrics,
   generateDynamicAdvice,
   METRICS_GLOSSARY,
 } from '../lib/portfolioAdvisor';
@@ -73,6 +74,36 @@ const QUICK_PROMPTS = [
   'Perché l’XIRR è diverso dal rendimento di IWDA?',
   'Sono in linea con il mio obiettivo Fondo Casa e Long-Term?',
 ];
+
+function getPresetRiskStyle(badge: string) {
+  switch (badge) {
+    case 'Dinamico':
+      return {
+        card: 'border-rose-500/30 bg-rose-500/[0.06] hover:border-rose-400/55 hover:bg-rose-500/[0.1]',
+        badge: 'bg-rose-500/15 text-rose-300 border border-rose-500/30',
+        dot: 'bg-rose-400',
+      };
+    case 'Bilanciato':
+      return {
+        card: 'border-amber-500/30 bg-amber-500/[0.06] hover:border-amber-400/55 hover:bg-amber-500/[0.1]',
+        badge: 'bg-amber-500/15 text-amber-300 border border-amber-500/30',
+        dot: 'bg-amber-400',
+      };
+    case 'Difensivo':
+      return {
+        card: 'border-teal-500/30 bg-teal-500/[0.06] hover:border-teal-400/55 hover:bg-teal-500/[0.1]',
+        badge: 'bg-teal-500/15 text-teal-300 border border-teal-500/30',
+        dot: 'bg-teal-400',
+      };
+    default:
+      // Prudente
+      return {
+        card: 'border-sky-500/30 bg-sky-500/[0.06] hover:border-sky-400/55 hover:bg-sky-500/[0.1]',
+        badge: 'bg-sky-500/15 text-sky-300 border border-sky-500/30',
+        dot: 'bg-sky-400',
+      };
+  }
+}
 
 function MetricInfoButton({
   metricId,
@@ -163,6 +194,11 @@ export function PortfolioAnalytics() {
   const [showKeyBox, setShowKeyBox] = useState(false);
   const [geminiKey, setGeminiKey] = useState<string>(
     () => localStorage.getItem('nw-gemini-key') ?? '',
+  );
+  const [geminiModel, setGeminiModel] = useState<'gemini-2.5-flash' | 'gemini-2.5-pro'>(() =>
+    localStorage.getItem('nw-gemini-model') === 'gemini-2.5-pro'
+      ? 'gemini-2.5-pro'
+      : 'gemini-2.5-flash',
   );
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -377,11 +413,17 @@ export function PortfolioAnalytics() {
   const houseGoal = settings?.house_goal_eur ?? 35000;
   const nwGoal = settings?.nw_goal_eur ?? 100000;
 
+  const strategyMetrics = useMemo(
+    () => estimateStrategyMetrics(macroTargets),
+    [macroTargets],
+  );
+
   const dynamicAdvice = useMemo(
     () =>
       generateDynamicAdvice({
-        objective,
-        objectiveLabel,
+        objective: scope,
+        objectiveLabel:
+          scope === 'house' ? 'Fondo Casa' : scope === 'long_term' ? 'Long-Term' : 'Totale',
         riskProfile,
         horizonYears,
         scope,
@@ -393,8 +435,6 @@ export function PortfolioAnalytics() {
         depositEur,
       }),
     [
-      objective,
-      objectiveLabel,
       riskProfile,
       horizonYears,
       scope,
@@ -428,20 +468,20 @@ export function PortfolioAnalytics() {
 
   const applyDynamicStrategy = () => {
     setMode('macro');
-    setScope(dynamicAdvice.recommendedScope);
+    setObjective(scope);
     setMacroTargets(dynamicAdvice.recommendedTargets);
     setActiveStrategyLabel(dynamicAdvice.strategyTitle);
     setShowPresets(false);
-    allocationCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     toast({
-      message: 'Strategia applicata nel pannello Asset Allocation sopra',
+      message: `Pesi ideali applicati (${dynamicAdvice.strategyTitle})`,
       type: 'success',
-      durationMs: 3200,
+      durationMs: 3000,
     });
   };
 
   const handleScopeChange = (nextScope: AllocationScope) => {
     setScope(nextScope);
+    setObjective(nextScope);
     if (mode === 'macro') {
       setMacroTargets((prev) =>
         adaptPresetToScope(prev, nextScope === 'total' || nextScope === 'house'),
@@ -598,6 +638,7 @@ export function PortfolioAnalytics() {
         message: text,
         contextSummary: liveBriefing,
         userApiKey: geminiKey.trim() || undefined,
+        model: geminiModel,
       });
       setChatMessages((prev) => [
         ...prev,
@@ -860,9 +901,10 @@ export function PortfolioAnalytics() {
         </div>
       </div>
 
-      {/* 2. Asset Allocation, Famous Presets & Scope Toggle */}
+      {/* 2. Asset Allocation, Integrated Strategy Builder & Risk-Colored Presets */}
       <div ref={allocationCardRef} className="lg-card p-5 space-y-5 scroll-mt-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Tier 1: Title + Primary / Secondary Actions */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
               <Scale className="h-4 w-4 text-zinc-300" />
@@ -870,66 +912,20 @@ export function PortfolioAnalytics() {
               <MetricInfoButton metricId="rebalance" onOpenGlossary={openGlossary} />
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Visualizza la strategia attiva e scopri esattamente dove allocare il prossimo versamento senza vendere
+              Configura la strategia per categoria, confronta i pesi e ribilancia il prossimo versamento senza vendere
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="lg-segmented">
-              <button
-                type="button"
-                onClick={() => handleScopeChange('long_term')}
-                className={`lg-segmented-btn !py-1 !px-2.5 !text-xs ${
-                  scope === 'long_term' ? 'lg-segmented-btn-active' : ''
-                }`}
-              >
-                Long-Term
-              </button>
-              <button
-                type="button"
-                onClick={() => handleScopeChange('house')}
-                className={`lg-segmented-btn !py-1 !px-2.5 !text-xs ${
-                  scope === 'house' ? 'lg-segmented-btn-active' : ''
-                }`}
-              >
-                Fondo Casa
-              </button>
-              <button
-                type="button"
-                onClick={() => handleScopeChange('total')}
-                className={`lg-segmented-btn !py-1 !px-2.5 !text-xs ${
-                  scope === 'total' ? 'lg-segmented-btn-active' : ''
-                }`}
-              >
-                Totale
-              </button>
-            </div>
-            <div className="lg-segmented">
-              <button
-                type="button"
-                onClick={() => setMode('macro')}
-                className={`lg-segmented-btn !py-1 !px-2.5 !text-xs ${
-                  mode === 'macro' ? 'lg-segmented-btn-active' : ''
-                }`}
-              >
-                Macro-Classi
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('asset')}
-                className={`lg-segmented-btn !py-1 !px-2.5 !text-xs ${
-                  mode === 'asset' ? 'lg-segmented-btn-active' : ''
-                }`}
-              >
-                Singoli Asset
-              </button>
-            </div>
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setShowPresets((v) => !v)}
-              className={`lg-btn lg-btn-secondary h-8 px-3 text-xs ${
-                showPresets ? '!border-white/25 !text-white' : ''
+              className={`inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                showPresets
+                  ? 'bg-amber-500/20 border-amber-400/45 text-amber-200'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/18'
               }`}
             >
+              <Sparkles className="h-3.5 w-3.5" />
               Preset Celebri
               <ChevronDown
                 className={`h-3.5 w-3.5 transition-transform ${showPresets ? 'rotate-180' : ''}`}
@@ -939,7 +935,7 @@ export function PortfolioAnalytics() {
               type="button"
               onClick={handleSaveTargets}
               disabled={savingTargets}
-              className="lg-btn lg-btn-primary h-8 px-3 text-xs"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-xl text-xs font-semibold bg-[#30D158] hover:bg-[#3be065] text-zinc-950 transition cursor-pointer disabled:opacity-50"
             >
               <Check className="h-3.5 w-3.5" />
               {savingTargets ? 'Salvataggio...' : 'Salva Strategia'}
@@ -947,43 +943,84 @@ export function PortfolioAnalytics() {
           </div>
         </div>
 
-        {/* Active Strategy Summary Banner */}
-        {activeStrategyLabel && (
-          <div className="rounded-2xl border border-[#30D158]/25 bg-[#30D158]/[0.07] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="space-y-0.5 min-w-0">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#30D158]">
-                <Compass className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">Strategia attiva: {activeStrategyLabel}</span>
-              </div>
-              {depositEur > 0 && (
-                <div className="text-[11px] text-zinc-300">
-                  {rebalancePlan.some((r) => r.suggestedDepositEur >= 1)
-                    ? `Cosa fare ora (${formatEur(depositEur, 0)}): ${rebalancePlan
-                        .filter((r) => r.suggestedDepositEur >= 1)
-                        .sort((a, b) => b.suggestedDepositEur - a.suggestedDepositEur)
-                        .map((r) => `${r.label} +${formatEur(r.suggestedDepositEur, 0)}`)
-                        .join(' • ')}`
-                    : 'Portafoglio già perfettamente allineato ai target di questa strategia.'}
-                </div>
-              )}
+        {/* Tier 2: Color-Coded Scope & View Mode Controls */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-white/[0.06]">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              Categoria
+            </span>
+            <div className="lg-segmented">
+              <button
+                type="button"
+                onClick={() => handleScopeChange('long_term')}
+                className={`lg-segmented-btn !py-1 !px-3 !text-xs ${
+                  scope === 'long_term'
+                    ? '!bg-[#30D158]/20 !text-[#30D158] !border-[#30D158]/35'
+                    : ''
+                }`}
+              >
+                Long-Term
+              </button>
+              <button
+                type="button"
+                onClick={() => handleScopeChange('house')}
+                className={`lg-segmented-btn !py-1 !px-3 !text-xs ${
+                  scope === 'house'
+                    ? '!bg-sky-500/20 !text-sky-300 !border-sky-500/35'
+                    : ''
+                }`}
+              >
+                Fondo Casa
+              </button>
+              <button
+                type="button"
+                onClick={() => handleScopeChange('total')}
+                className={`lg-segmented-btn !py-1 !px-3 !text-xs ${
+                  scope === 'total' ? 'lg-segmented-btn-active' : ''
+                }`}
+              >
+                Totale
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setActiveStrategyLabel('')}
-              className="self-end sm:self-center text-zinc-400 hover:text-white p-1 rounded-lg transition cursor-pointer shrink-0"
-              title="Nascondi banner strategia"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
           </div>
-        )}
 
-        {/* Collapsible Famous Presets Drawer (hidden by default) */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              Vista
+            </span>
+            <div className="lg-segmented">
+              <button
+                type="button"
+                onClick={() => setMode('macro')}
+                className={`lg-segmented-btn !py-1 !px-3 !text-xs ${
+                  mode === 'macro'
+                    ? '!bg-purple-500/20 !text-purple-200 !border-purple-400/35'
+                    : ''
+                }`}
+              >
+                Macro-Classi
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('asset')}
+                className={`lg-segmented-btn !py-1 !px-3 !text-xs ${
+                  mode === 'asset'
+                    ? '!bg-purple-500/20 !text-purple-200 !border-purple-400/35'
+                    : ''
+                }`}
+              >
+                Singoli Asset
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Collapsible Famous Presets Drawer (color-coded by risk) */}
         {showPresets && (
-          <div className="lg-card-nested p-3.5 space-y-2.5 lg-animate-pop">
+          <div className="lg-card-nested p-4 space-y-3 lg-animate-pop">
             <div className="flex items-center justify-between gap-2">
               <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-                Preset Celebri di Asset Allocation (applica in 1 click)
+                Preset Celebri per Livello di Rischio (applica in 1 click)
               </div>
               <button
                 type="button"
@@ -998,28 +1035,31 @@ export function PortfolioAnalytics() {
               {ALLOCATION_PRESETS.map((preset) => {
                 const isRecommended = dynamicAdvice.recommendedPresetId === preset.id;
                 const previewTargets = adaptPresetToScope(preset.targets, includeLiquidity);
+                const riskStyle = getPresetRiskStyle(preset.badge);
                 return (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => applyPreset(preset.id)}
-                    className={`rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 text-left transition hover:border-white/25 hover:bg-white/[0.04] cursor-pointer space-y-1.5 ${
-                      isRecommended ? '!border-[#30D158]/35' : ''
-                    }`}
+                    className={`rounded-xl border p-3 text-left transition cursor-pointer space-y-1.5 ${riskStyle.card}`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-white text-xs sm:text-sm truncate">
-                        {preset.name}
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="font-semibold text-white text-xs sm:text-sm truncate flex items-center gap-1.5">
+                        <span className={`h-2 w-2 rounded-full shrink-0 ${riskStyle.dot}`} />
+                        <span className="truncate">{preset.name}</span>
                       </span>
-                      <span
-                        className={`text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
-                          isRecommended
-                            ? 'bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30'
-                            : 'bg-white/[0.06] text-zinc-400'
-                        }`}
-                      >
-                        {isRecommended ? 'Consigliato' : preset.badge}
-                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isRecommended && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#30D158]/20 text-[#30D158] border border-[#30D158]/35">
+                            Ideale
+                          </span>
+                        )}
+                        <span
+                          className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${riskStyle.badge}`}
+                        >
+                          {preset.badge}
+                        </span>
+                      </div>
                     </div>
                     <div className="text-[11px] text-zinc-400">
                       {preset.author} • {preset.horizon}
@@ -1030,7 +1070,7 @@ export function PortfolioAnalytics() {
                         .map(([k, pct]) => (
                           <span
                             key={k}
-                            className="text-[10px] lg-num px-1.5 py-0.5 rounded bg-white/[0.05] text-zinc-300"
+                            className="text-[10px] lg-num px-1.5 py-0.5 rounded bg-black/30 text-zinc-200 border border-white/[0.06]"
                           >
                             {k.split(' ')[0]} {pct}%
                           </span>
@@ -1042,6 +1082,113 @@ export function PortfolioAnalytics() {
             </div>
           </div>
         )}
+
+        {/* Integrated Strategy Builder Bar (replaces old standalone Piano Dinamico card) */}
+        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3.5 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-zinc-400">Rischio:</span>
+                <div className="lg-segmented">
+                  {(
+                    [
+                      { id: 'prudente', label: 'Prudente', active: '!bg-sky-500/20 !text-sky-300 !border-sky-500/35' },
+                      { id: 'bilanciato', label: 'Bilanciato', active: '!bg-amber-500/20 !text-amber-300 !border-amber-500/35' },
+                      { id: 'dinamico', label: 'Dinamico', active: '!bg-rose-500/20 !text-rose-300 !border-rose-500/35' },
+                    ] as const
+                  ).map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setRiskProfile(r.id)}
+                      className={`lg-segmented-btn !py-1 !px-2.5 !text-[11px] ${
+                        riskProfile === r.id ? r.active : ''
+                      }`}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-zinc-400">Orizzonte:</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={horizonInput}
+                  onChange={(e) => {
+                    const cleaned = e.target.value.replace(/[^0-9]/g, '').slice(0, 2);
+                    setHorizonInput(cleaned);
+                  }}
+                  onBlur={() => {
+                    const parsed = parseInt(horizonInput, 10);
+                    const clamped = Number.isFinite(parsed)
+                      ? Math.max(1, Math.min(35, parsed))
+                      : 1;
+                    setHorizonInput(String(clamped));
+                  }}
+                  placeholder="10"
+                  className="lg-input w-14 h-8 px-2 text-xs text-center lg-num"
+                />
+                <span className="text-[11px] text-zinc-500">anni</span>
+              </div>
+
+              <div className="flex items-center gap-2 text-[11px] text-zinc-400 border-l border-white/[0.08] pl-3">
+                <span>
+                  Atteso:{' '}
+                  <strong className="text-[#30D158] lg-num">
+                    ~{strategyMetrics.expectedReturnPct.toFixed(1)}%/anno
+                  </strong>
+                </span>
+                <span>•</span>
+                <span>
+                  Volatilità: <strong className="text-zinc-200">{strategyMetrics.volatilityLabel}</strong>
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={applyDynamicStrategy}
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-xl text-xs font-semibold bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/35 text-purple-200 transition cursor-pointer shrink-0"
+            >
+              <Compass className="h-3.5 w-3.5" />
+              Genera Pesi Ideali ({scope === 'house' ? 'Casa' : scope === 'long_term' ? 'Long-Term' : 'Totale'})
+            </button>
+          </div>
+
+          {activeStrategyLabel && (
+            <div className="rounded-xl border border-[#30D158]/25 bg-[#30D158]/[0.07] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#30D158]">
+                  <Check className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Strategia attiva: {activeStrategyLabel}</span>
+                </div>
+                {depositEur > 0 && (
+                  <div className="text-[11px] text-zinc-300">
+                    {rebalancePlan.some((r) => r.suggestedDepositEur >= 1)
+                      ? `Piano del mese (${formatEur(depositEur, 0)}): ${rebalancePlan
+                          .filter((r) => r.suggestedDepositEur >= 1)
+                          .sort((a, b) => b.suggestedDepositEur - a.suggestedDepositEur)
+                          .map((r) => `${r.label} +${formatEur(r.suggestedDepositEur, 0)}`)
+                          .join(' • ')}`
+                      : 'Portafoglio già perfettamente allineato ai target di questa strategia.'}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveStrategyLabel('')}
+                className="self-end sm:self-center text-zinc-400 hover:text-white p-1 rounded-lg transition cursor-pointer shrink-0"
+                title="Nascondi riepilogo strategia"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Smart Deposit Input Bar */}
         <div className="lg-card-nested p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1183,253 +1330,210 @@ export function PortfolioAnalytics() {
         </div>
       </div>
 
-      {/* 3. Advisor Dinamico per Obiettivo + Chat AI & Briefing Antigravity */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        {/* Left: Dynamic Objective Advisor */}
-        <div className="lg:col-span-2 lg-card p-5 space-y-4">
-          <div>
-            <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <Compass className="h-4 w-4 text-zinc-300" />
-              Piano Dinamico per Obiettivo
-            </h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Adatta i consigli automatici al tuo orizzonte e al profilo di rischio
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2.5">
+      {/* 3. Full-Width AI Portfolio Coach + Google AI Pro/Ultra Credits Setup */}
+      <div className="lg-card p-5 flex flex-col justify-between gap-4 min-h-[420px]">
+        <div className="space-y-3">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">Obiettivo Principale</label>
-              <LiquidSelect
-                value={objective}
-                onChange={(v) => setObjective(v)}
-                size="xs"
-                options={objectiveOptions}
-              />
+              <h2 className="text-base font-semibold text-white flex items-center gap-2">
+                <Bot className="h-4 w-4 text-[#30D158]" />
+                AI Portfolio Coach &amp; Ponte Antigravity
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Legge in tempo reale portafoglio, XIRR e obiettivi • Usa i crediti del tuo piano Google AI Pro / Ultra
+              </p>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Rischio</label>
-                <LiquidSelect
-                  value={riskProfile}
-                  onChange={(v) => setRiskProfile(v as RiskProfile)}
-                  size="xs"
-                  options={[
-                    { value: 'prudente', label: 'Prudente' },
-                    { value: 'bilanciato', label: 'Bilanciato' },
-                    { value: 'dinamico', label: 'Dinamico' },
-                  ]}
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-zinc-400 mb-1">Orizzonte (anni)</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  value={horizonInput}
-                  onChange={(e) => {
-                    const cleaned = e.target.value.replace(/[^0-9]/g, '').slice(0, 2);
-                    setHorizonInput(cleaned);
-                  }}
-                  onBlur={() => {
-                    const parsed = parseInt(horizonInput, 10);
-                    const clamped = Number.isFinite(parsed)
-                      ? Math.max(1, Math.min(35, parsed))
-                      : 1;
-                    setHorizonInput(String(clamped));
-                  }}
-                  placeholder="10"
-                  className="lg-input w-full h-[30px] px-2.5 text-xs lg-num"
-                />
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={applyDynamicStrategy}
-            className="lg-btn lg-btn-primary w-full h-9 text-xs justify-center"
-          >
-            <ArrowUp className="h-3.5 w-3.5" />
-            Applica strategia nel pannello sopra
-          </button>
-
-          <div className="space-y-2.5 pt-1">
-            {dynamicAdvice.actions.map((item, idx) => (
-              <div key={idx} className="lg-card-nested p-3.5 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`text-[10px] font-semibold uppercase tracking-wider ${
-                      item.tone === 'positive'
-                        ? 'text-[#30D158]'
-                        : item.tone === 'warning'
-                        ? 'text-amber-300'
-                        : 'text-zinc-400'
-                    }`}
-                  >
-                    {item.tag}
-                  </span>
-                </div>
-                <div className="text-xs sm:text-sm font-semibold text-white">{item.title}</div>
-                <p className="text-xs text-zinc-400 leading-relaxed">{item.detail}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Right: AI Portfolio Coach Chat + 1-Click Antigravity Briefing */}
-        <div className="lg:col-span-3 lg-card p-5 flex flex-col justify-between gap-4 min-h-[460px]">
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold text-white flex items-center gap-2">
-                  <Bot className="h-4 w-4 text-[#30D158]" />
-                  AI Portfolio Coach &amp; Ponte Antigravity
-                </h2>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  Legge in tempo reale il tuo portafoglio, XIRR e obiettivi • Cronologia salvata su cloud
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="lg-segmented">
                 <button
                   type="button"
-                  onClick={handleCopyBriefing}
-                  className="lg-btn lg-btn-secondary h-8 px-2.5 text-xs"
-                  title="Copia snapshot completo per incollarlo nella chat Antigravity"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  Copia per Antigravity
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowKeyBox((v) => !v)}
-                  className={`p-2 rounded-xl border transition cursor-pointer ${
-                    showKeyBox || geminiKey
-                      ? 'bg-white/10 border-white/20 text-white'
-                      : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white'
+                  onClick={() => {
+                    setGeminiModel('gemini-2.5-flash');
+                    localStorage.setItem('nw-gemini-model', 'gemini-2.5-flash');
+                  }}
+                  className={`lg-segmented-btn !py-1 !px-2.5 !text-[11px] ${
+                    geminiModel === 'gemini-2.5-flash'
+                      ? '!bg-[#30D158]/20 !text-[#30D158] !border-[#30D158]/35'
+                      : ''
                   }`}
-                  title="Configura Gemini API Key personale (gratuita)"
                 >
-                  <KeyRound className="h-3.5 w-3.5" />
+                  2.5 Flash
                 </button>
-                {chatMessages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGeminiModel('gemini-2.5-pro');
+                    localStorage.setItem('nw-gemini-model', 'gemini-2.5-pro');
+                  }}
+                  className={`lg-segmented-btn !py-1 !px-2.5 !text-[11px] ${
+                    geminiModel === 'gemini-2.5-pro'
+                      ? '!bg-purple-500/20 !text-purple-200 !border-purple-400/35'
+                      : ''
+                  }`}
+                >
+                  2.5 Pro
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowKeyBox((v) => !v)}
+                className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                  geminiKey
+                    ? 'bg-[#30D158]/12 border-[#30D158]/35 text-[#30D158]'
+                    : 'bg-sky-500/12 border-sky-500/30 text-sky-300 hover:bg-sky-500/20'
+                }`}
+                title="Collega i crediti del tuo piano Google AI Pro / Ultra"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                {geminiKey ? 'Google AI Collegato' : 'Collega Google AI'}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyBriefing}
+                className="lg-btn lg-btn-secondary h-8 px-2.5 text-xs"
+                title="Copia snapshot completo per incollarlo nella chat Antigravity"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copia per Antigravity
+              </button>
+              {chatMessages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearChat}
+                  className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.08] text-zinc-400 hover:text-[#FF453A] cursor-pointer"
+                  title="Pulisci chat"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {showKeyBox && (
+            <form
+              onSubmit={handleSaveGeminiKey}
+              className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.06] p-4 space-y-3 lg-animate-pop"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs sm:text-sm font-semibold text-white">
+                  Collega i crediti del tuo piano Google AI Pro / Ultra
+                </div>
+                <a
+                  href="https://aistudio.google.com/apikey"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-sky-300 hover:text-sky-200 underline underline-offset-2"
+                >
+                  Apri Google AI Studio
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+              <ol className="text-[11px] text-zinc-300 space-y-1 list-decimal list-inside leading-relaxed">
+                <li>
+                  Accedi a <strong className="text-white">Google AI Studio</strong> con l&apos;account Google del tuo piano (Pro / Ultra).
+                </li>
+                <li>
+                  Nella barra laterale clicca <strong className="text-white">Claim monthly credits</strong> per riscattare i tuoi crediti mensili ($10–$100/mese) sul progetto.
+                </li>
+                <li>
+                  Crea una <strong className="text-white">Gemini API Key</strong> su quel progetto e incollala qui sotto (rimane salvata sul tuo dispositivo e scala direttamente dai tuoi crediti Google).
+                </li>
+              </ol>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  placeholder="AIza..."
+                  value={geminiKey}
+                  onChange={(e) => setGeminiKey(e.target.value)}
+                  className="lg-input flex-1 h-9 px-3 text-xs font-mono"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center h-9 px-4 rounded-xl text-xs font-semibold bg-[#30D158] hover:bg-[#3be065] text-zinc-950 transition cursor-pointer"
+                >
+                  Salva Chiave
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {/* Chat Thread */}
+        <div
+          ref={chatScrollRef}
+          className="flex-1 max-h-[360px] overflow-y-auto space-y-3 pr-1 py-1"
+        >
+          {chatMessages.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-center py-6 space-y-3">
+              <p className="text-xs text-zinc-400 max-w-md">
+                Fai una domanda sui tuoi investimenti, sul ribilanciamento o sul Fondo Casa. Oppure tocca uno spunto rapido qui sotto:
+              </p>
+              <div className="flex flex-wrap justify-center gap-1.5">
+                {QUICK_PROMPTS.map((q) => (
                   <button
+                    key={q}
                     type="button"
-                    onClick={handleClearChat}
-                    className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.08] text-zinc-400 hover:text-[#FF453A] cursor-pointer"
-                    title="Pulisci chat"
+                    onClick={() => handleSendChat(q)}
+                    disabled={sendingChat}
+                    className="lg-chip-btn !text-[11px] !py-1.5"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    {q}
                   </button>
-                )}
+                ))}
               </div>
             </div>
-
-            {showKeyBox && (
-              <form
-                onSubmit={handleSaveGeminiKey}
-                className="lg-card-nested p-3 space-y-2 border border-white/15 lg-animate-pop"
+          ) : (
+            chatMessages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
-                <div className="text-xs font-medium text-white">
-                  Gemini API Key (gratuita da Google AI Studio)
-                </div>
-                <p className="text-[11px] text-zinc-400">
-                  Salvata solo nel tuo dispositivo (oppure configurabile come secret `GEMINI_API_KEY` su Supabase). In alternativa usa sempre il tasto &ldquo;Copia per Antigravity&rdquo;.
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="password"
-                    placeholder="AIza..."
-                    value={geminiKey}
-                    onChange={(e) => setGeminiKey(e.target.value)}
-                    className="lg-input flex-1 h-8 px-2.5 text-xs font-mono"
-                  />
-                  <button type="submit" className="lg-btn lg-btn-primary h-8 px-3 text-xs">
-                    Salva
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-
-          {/* Chat Thread */}
-          <div
-            ref={chatScrollRef}
-            className="flex-1 max-h-[340px] overflow-y-auto space-y-3 pr-1 py-1"
-          >
-            {chatMessages.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center py-6 space-y-3">
-                <p className="text-xs text-zinc-400 max-w-md">
-                  Fai una domanda sui tuoi investimenti, sul ribilanciamento o sul Fondo Casa. Oppure tocca uno spunto rapido qui sotto:
-                </p>
-                <div className="flex flex-wrap justify-center gap-1.5">
-                  {QUICK_PROMPTS.map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => handleSendChat(q)}
-                      disabled={sendingChat}
-                      className="lg-chip-btn !text-[11px] !py-1.5"
-                    >
-                      {q}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              chatMessages.map((msg) => (
                 <div
-                  key={msg.id}
-                  className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap ${
+                    msg.role === 'user'
+                      ? 'bg-white text-zinc-950 font-medium rounded-br-sm'
+                      : 'lg-card-nested text-zinc-200 rounded-bl-sm'
+                  }`}
                 >
-                  <div
-                    className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap ${
-                      msg.role === 'user'
-                        ? 'bg-white text-zinc-950 font-medium rounded-br-sm'
-                        : 'lg-card-nested text-zinc-200 rounded-bl-sm'
-                    }`}
-                  >
-                    {msg.content}
-                  </div>
-                </div>
-              ))
-            )}
-            {sendingChat && (
-              <div className="flex justify-start">
-                <div className="lg-card-nested rounded-2xl px-3.5 py-2.5 text-xs text-zinc-400 animate-pulse">
-                  Analisi del portafoglio in corso...
+                  {msg.content}
                 </div>
               </div>
-            )}
-          </div>
-
-          {/* Composer */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSendChat();
-            }}
-            className="flex items-center gap-2 pt-2 border-t border-white/[0.06]"
-          >
-            <input
-              type="text"
-              placeholder="Chiedi al Coach AI (es. conviene mettere 500 € su IWDA?)"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              disabled={sendingChat}
-              className="lg-input flex-1 h-10 px-3.5 text-xs sm:text-sm"
-            />
-            <button
-              type="submit"
-              disabled={sendingChat || !chatInput.trim()}
-              className="lg-btn lg-btn-primary h-10 px-4 text-xs sm:text-sm shrink-0"
-            >
-              <Send className="h-3.5 w-3.5" />
-              Invia
-            </button>
-          </form>
+            ))
+          )}
+          {sendingChat && (
+            <div className="flex justify-start">
+              <div className="lg-card-nested rounded-2xl px-3.5 py-2.5 text-xs text-zinc-400 animate-pulse">
+                Analisi del portafoglio con {geminiModel === 'gemini-2.5-pro' ? 'Gemini 2.5 Pro' : 'Gemini 2.5 Flash'}...
+              </div>
+            </div>
+          )}
         </div>
+
+        {/* Composer */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSendChat();
+          }}
+          className="flex items-center gap-2 pt-2 border-t border-white/[0.06]"
+        >
+          <input
+            type="text"
+            placeholder="Chiedi al Coach AI (es. conviene mettere 500 € su IWDA?)"
+            value={chatInput}
+            onChange={(e) => setChatInput(e.target.value)}
+            disabled={sendingChat}
+            className="lg-input flex-1 h-10 px-3.5 text-xs sm:text-sm"
+          />
+          <button
+            type="submit"
+            disabled={sendingChat || !chatInput.trim()}
+            className="lg-btn lg-btn-primary h-10 px-4 text-xs sm:text-sm shrink-0"
+          >
+            <Send className="h-3.5 w-3.5" />
+            Invia
+          </button>
+        </form>
       </div>
 
       {/* Glossary / Metrics Explanation Modal */}

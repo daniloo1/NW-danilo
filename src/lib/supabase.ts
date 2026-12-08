@@ -105,6 +105,7 @@ export async function askPortfolioAdvisor(params: {
   message: string;
   contextSummary: string;
   userApiKey?: string;
+  model?: 'gemini-2.5-flash' | 'gemini-2.5-pro';
 }) {
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
