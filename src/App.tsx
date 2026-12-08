@@ -1,37 +1,21 @@
-import { lazy, Suspense } from 'react';
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { FeedbackProvider } from './context/FeedbackContext';
 import { Layout } from './components/Layout';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginPage } from './pages/LoginPage';
-
-const DashboardPage = lazy(() =>
-  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
-);
-const ExpensesPage = lazy(() =>
-  import('./pages/ExpensesPage').then((m) => ({ default: m.ExpensesPage })),
-);
-const ExpenseAnalysisPage = lazy(() =>
-  import('./pages/ExpenseAnalysisPage').then((m) => ({ default: m.ExpenseAnalysisPage })),
-);
-const PortfolioPage = lazy(() =>
-  import('./pages/PortfolioPage').then((m) => ({ default: m.PortfolioPage })),
-);
-const StrategyPage = lazy(() =>
-  import('./pages/StrategyPage').then((m) => ({ default: m.StrategyPage })),
-);
-const IncomePage = lazy(() =>
-  import('./pages/IncomePage').then((m) => ({ default: m.IncomePage })),
-);
-const SnapshotsPage = lazy(() =>
-  import('./pages/SnapshotsPage').then((m) => ({ default: m.SnapshotsPage })),
-);
-const SettingsPage = lazy(() =>
-  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
-);
+import { DashboardPage } from './pages/DashboardPage';
+import { ExpensesPage } from './pages/ExpensesPage';
+import { ExpenseAnalysisPage } from './pages/ExpenseAnalysisPage';
+import { PortfolioPage } from './pages/PortfolioPage';
+import { StrategyPage } from './pages/StrategyPage';
+import { IncomePage } from './pages/IncomePage';
+import { SnapshotsPage } from './pages/SnapshotsPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 function AppRoutes() {
   const { userId, loading } = useFinance();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -47,13 +31,7 @@ function AppRoutes() {
 
   return (
     <Layout>
-      <Suspense
-        fallback={
-          <div className="py-16 text-center text-sm text-zinc-400">
-            Caricamento sezione...
-          </div>
-        }
-      >
+      <ErrorBoundary key={location.pathname} scope="route">
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/spese" element={<ExpensesPage />} />
@@ -65,20 +43,22 @@ function AppRoutes() {
           <Route path="/impostazioni" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </Suspense>
+      </ErrorBoundary>
     </Layout>
   );
 }
 
 export function App() {
   return (
-    <HashRouter>
-      <FeedbackProvider>
-        <FinanceProvider>
-          <AppRoutes />
-        </FinanceProvider>
-      </FeedbackProvider>
-    </HashRouter>
+    <ErrorBoundary scope="app">
+      <HashRouter>
+        <FeedbackProvider>
+          <FinanceProvider>
+            <AppRoutes />
+          </FinanceProvider>
+        </FeedbackProvider>
+      </HashRouter>
+    </ErrorBoundary>
   );
 }
 

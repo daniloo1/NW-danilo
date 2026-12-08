@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   BarChart3,
   Briefcase,
@@ -35,6 +35,7 @@ const NAV_ITEMS = [
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const { handleRefreshPrices, refreshingPrices, lastPriceUpdate, signOut } = useFinance();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
     () => localStorage.getItem('nw-sidebar-collapsed') === '1',
@@ -44,6 +45,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
   const [quickExpOpen, setQuickExpOpen] = useState(false);
   const [priceToast, setPriceToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMobileOpen(false);
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-privacy', privacyMode ? 'true' : 'false');

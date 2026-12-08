@@ -18,8 +18,13 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Evita zoom automatico su iOS Safari quando si toccano input/select */
+  /* Evita zoom automatico su iOS Safari quando si toccano input/select
+     e disattiva background-attachment:fixed (noto bug WebKit black-tile su pagine lunghe iOS) */
   @media (max-width: 767px) {
+    body {
+      background-attachment: scroll;
+    }
+
     input,
     select,
     textarea {
