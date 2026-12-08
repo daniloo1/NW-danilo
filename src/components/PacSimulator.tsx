@@ -22,6 +22,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { useFeedback } from '../context/FeedbackContext';
 import {
   formatEur,
   simulatePacProjection,
@@ -66,11 +67,16 @@ export function PacSimulator({
   activeScope,
   strategyExpectedReturnPct,
   strategyHorizonYears,
+  strategyLabel,
+  strategyScopeLabel,
 }: {
   activeScope?: string;
   strategyExpectedReturnPct?: number;
   strategyHorizonYears?: number;
+  strategyLabel?: string;
+  strategyScopeLabel?: string;
 } = {}) {
+  const { toast } = useFeedback();
   const {
     settings,
     assetGoals,
@@ -206,9 +212,16 @@ export function PacSimulator({
     if (strategyExpectedReturnPct === undefined) return;
     setUserEdited(true);
     setAnnualReturnPct(strategyExpectedReturnPct.toFixed(1));
-    if (strategyHorizonYears && strategyHorizonYears >= 1 && strategyHorizonYears <= 30) {
-      setYears(strategyHorizonYears);
-    }
+    const appliedYears =
+      strategyHorizonYears && strategyHorizonYears >= 1 && strategyHorizonYears <= 30
+        ? strategyHorizonYears
+        : years;
+    setYears(appliedYears);
+    toast({
+      message: `Importati rendimento (~${strategyExpectedReturnPct.toFixed(1)}%/anno) e orizzonte (${appliedYears} anni) dalla strategia ${strategyLabel || strategyScopeLabel || 'attiva sopra'}`,
+      type: 'success',
+      durationMs: 3200,
+    });
   };
 
   // Keep synced with live effective portfolio values unless manually edited
@@ -371,10 +384,13 @@ export function PacSimulator({
                 type="button"
                 onClick={applyStrategyParams}
                 className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold bg-[#30D158]/12 border border-[#30D158]/30 text-[#30D158] hover:bg-[#30D158]/20 transition cursor-pointer"
-                title="Imposta nel simulatore il rendimento atteso e l'orizzonte della strategia attiva sopra"
+                title={`Copia nel simulatore il rendimento atteso (~${strategyExpectedReturnPct.toFixed(1)}%/anno) e l'orizzonte (${strategyHorizonYears ?? years} anni) della strategia "${strategyLabel || strategyScopeLabel || 'attiva'}" configurata sopra`}
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                Usa strategia (~{strategyExpectedReturnPct.toFixed(1)}%/a)
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Importa da {strategyScopeLabel ?? 'Studio'} (~{strategyExpectedReturnPct.toFixed(1)}%/a
+                  {strategyHorizonYears ? ` • ${strategyHorizonYears}a` : ''})
+                </span>
               </button>
             )}
             {userEdited && (

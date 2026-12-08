@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Briefcase, Check, ChevronDown, Copy, Download, FileText } from 'lucide-react';
+import { Briefcase, Check, ChevronDown, ChevronRight, Copy, Download, FileText } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { computePortfolioPerformance, formatEur, formatPct } from '../lib/financeMath';
@@ -267,142 +267,151 @@ export function StrategyPage() {
       </div>
 
       {/* 2. Interactive Project Selector KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-        <button
-          type="button"
-          onClick={() => setActiveScope('total')}
-          className={`lg-card p-3.5 sm:p-4 space-y-1.5 text-left transition cursor-pointer ${
-            activeScope === 'total'
-              ? '!border-white/45 ring-1 ring-white/25 bg-white/[0.05]'
-              : 'hover:border-white/20'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-            <span className="truncate flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-white shrink-0" />
-              Totale (NW)
-            </span>
-            {activeScope === 'total' ? (
-              <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-white/15 text-white normal-case tracking-normal">
-                <Check className="h-2.5 w-2.5" />
-                Attivo
-              </span>
-            ) : (
-              <span className="lg-num text-zinc-300">{nwPct.toFixed(0)}%</span>
-            )}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            Seleziona il progetto da configurare
           </div>
-          <EurAmount value={totalNetWorth} className="text-lg sm:text-xl font-bold text-white" />
-          <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-white transition-all"
-              style={{ width: `${nwPct}%` }}
-            />
-          </div>
-        </button>
-
-        {dynamicGoalKpis.map((item) => {
-          const isSelected = activeScope === item.goal.slug;
-          return (
-            <button
-              key={item.goal.id}
-              type="button"
-              onClick={() => setActiveScope(item.goal.slug)}
-              className={`lg-card p-3.5 sm:p-4 space-y-1.5 text-left transition cursor-pointer ${
-                isSelected ? 'ring-1' : 'hover:border-white/20'
-              }`}
-              style={
-                isSelected
-                  ? {
-                      borderColor: `${item.goal.color}88`,
-                      boxShadow: `0 0 0 1px ${item.goal.color}40, inset 0 1px 0 rgba(255,255,255,0.08)`,
-                      background: `linear-gradient(180deg, ${item.goal.color}16 0%, rgba(18,18,21,0.96) 100%)`,
-                    }
-                  : undefined
-              }
-            >
-              <div className="flex items-center justify-between gap-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-                <span className="flex items-center gap-1.5 truncate">
-                  <span
-                    className="h-2 w-2 rounded-full shrink-0"
-                    style={{ backgroundColor: item.goal.color }}
-                  />
-                  <span className="truncate">{item.goal.label}</span>
-                </span>
-                {isSelected ? (
-                  <span
-                    className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full normal-case tracking-normal shrink-0"
-                    style={{
-                      backgroundColor: `${item.goal.color}28`,
-                      color: '#ffffff',
-                    }}
-                  >
-                    <Check className="h-2.5 w-2.5" />
-                    Attivo
-                  </span>
-                ) : (
-                  item.pct !== null && (
-                    <span className="lg-num shrink-0" style={{ color: item.goal.color }}>
-                      {item.pct.toFixed(0)}%
-                    </span>
-                  )
-                )}
-              </div>
-              <div className="flex flex-wrap items-baseline gap-1.5">
-                <EurAmount
-                  value={item.totalVal}
-                  className="text-lg sm:text-xl font-bold text-white"
-                />
-                {item.pct === null && (
-                  <span
-                    className={`text-xs font-semibold lg-num ${
-                      item.pnlEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
-                    }`}
-                  >
-                    ({formatPct(item.pnlPct)})
-                  </span>
-                )}
-              </div>
-              {item.pct !== null && item.targetEur ? (
-                <>
-                  <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{
-                        width: `${item.pct}%`,
-                        backgroundColor: item.goal.color,
-                      }}
-                    />
-                  </div>
-                  <div className="text-[10px] text-zinc-500 lg-num privacy-blur">
-                    Target: {formatEur(item.targetEur, 0)}
-                  </div>
-                </>
-              ) : (
-                <div className="text-[11px] text-zinc-500 lg-num">
-                  {totalNetWorth > 0
-                    ? `${((item.totalVal / totalNetWorth) * 100).toFixed(1)}% del NW`
-                    : 'Progetto attivo'}
-                </div>
-              )}
-            </button>
-          );
-        })}
-
-        <div className="lg-card p-3.5 sm:p-4 space-y-1.5">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-            Flusso PAC Attivo
-          </div>
-          <div className="flex items-baseline gap-1">
+          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-xl bg-white/[0.03] border border-white/[0.08] text-[11px]">
+            <span className="text-zinc-400">PAC Attivo:</span>
             <EurAmount
               value={totalPacMonthly}
               decimals={0}
-              className="text-lg sm:text-xl font-bold text-[#30D158]"
+              className="font-bold text-[#30D158]"
             />
-            <span className="text-xs text-zinc-400">/mese</span>
+            <span className="text-zinc-500">
+              /mese • {pacPlans.filter((p) => p.is_active).length} piani
+            </span>
           </div>
-          <div className="text-[11px] text-zinc-500">
-            {pacPlans.filter((p) => p.is_active).length} piani automatici attivi
-          </div>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveScope('total')}
+            className={`lg-card group p-3.5 sm:p-4 space-y-1.5 text-left transition-all duration-150 cursor-pointer hover:-translate-y-0.5 ${
+              activeScope === 'total'
+                ? '!border-white/50 ring-1 ring-white/30 bg-white/[0.06]'
+                : 'hover:border-white/25 hover:bg-white/[0.03]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              <span className="truncate flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-white shrink-0" />
+                Totale (NW)
+              </span>
+              {activeScope === 'total' ? (
+                <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-white/15 text-white normal-case tracking-normal shrink-0">
+                  <Check className="h-2.5 w-2.5" />
+                  Attivo
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-zinc-400 group-hover:text-white normal-case tracking-normal shrink-0 transition">
+                  Apri
+                  <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              )}
+            </div>
+            <EurAmount value={totalNetWorth} className="text-lg sm:text-xl font-bold text-white" />
+            <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-white transition-all"
+                style={{ width: `${nwPct}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-zinc-500 lg-num privacy-blur">
+              <span>{nwPct.toFixed(0)}% obiettivo</span>
+              <span>{formatEur(nwGoal, 0)}</span>
+            </div>
+          </button>
+
+          {dynamicGoalKpis.map((item) => {
+            const isSelected = activeScope === item.goal.slug;
+            return (
+              <button
+                key={item.goal.id}
+                type="button"
+                onClick={() => setActiveScope(item.goal.slug)}
+                className={`lg-card group p-3.5 sm:p-4 space-y-1.5 text-left transition-all duration-150 cursor-pointer hover:-translate-y-0.5 ${
+                  isSelected ? 'ring-1' : 'hover:border-white/25 hover:bg-white/[0.03]'
+                }`}
+                style={
+                  isSelected
+                    ? {
+                        borderColor: `${item.goal.color}88`,
+                        boxShadow: `0 0 0 1px ${item.goal.color}40, inset 0 1px 0 rgba(255,255,255,0.08)`,
+                        background: `linear-gradient(180deg, ${item.goal.color}18 0%, rgba(18,18,21,0.96) 100%)`,
+                      }
+                    : undefined
+                }
+              >
+                <div className="flex items-center justify-between gap-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                  <span className="flex items-center gap-1.5 truncate">
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: item.goal.color }}
+                    />
+                    <span className="truncate">{item.goal.label}</span>
+                  </span>
+                  {isSelected ? (
+                    <span
+                      className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full normal-case tracking-normal shrink-0"
+                      style={{
+                        backgroundColor: `${item.goal.color}28`,
+                        color: '#ffffff',
+                      }}
+                    >
+                      <Check className="h-2.5 w-2.5" />
+                      Attivo
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-zinc-400 group-hover:text-white normal-case tracking-normal shrink-0 transition">
+                      Apri
+                      <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-baseline gap-1.5">
+                  <EurAmount
+                    value={item.totalVal}
+                    className="text-lg sm:text-xl font-bold text-white"
+                  />
+                  {item.pct === null && (
+                    <span
+                      className={`text-xs font-semibold lg-num ${
+                        item.pnlEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+                      }`}
+                    >
+                      ({formatPct(item.pnlPct)})
+                    </span>
+                  )}
+                </div>
+                {item.pct !== null && item.targetEur ? (
+                  <>
+                    <div className="h-1.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${item.pct}%`,
+                          backgroundColor: item.goal.color,
+                        }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-zinc-500 lg-num privacy-blur">
+                      <span style={{ color: item.goal.color }}>{item.pct.toFixed(0)}%</span>
+                      <span>Target: {formatEur(item.targetEur, 0)}</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-[11px] text-zinc-500 lg-num">
+                    {totalNetWorth > 0
+                      ? `${((item.totalVal / totalNetWorth) * 100).toFixed(1)}% del NW`
+                      : 'Progetto attivo'}
+                  </div>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -419,6 +428,8 @@ export function StrategyPage() {
         activeScope={activeScope}
         strategyExpectedReturnPct={strategyMeta.expectedReturnPct}
         strategyHorizonYears={strategyMeta.horizonYears}
+        strategyLabel={strategyMeta.activeStrategyLabel}
+        strategyScopeLabel={strategyMeta.scopeLabel}
       />
 
       {/* 5. Performance Reale (XIRR / TWR & Benchmark) */}

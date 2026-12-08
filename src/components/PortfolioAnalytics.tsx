@@ -252,6 +252,7 @@ export function PortfolioAnalytics({
   const [showPresets, setShowPresets] = useState(false);
   const [presetRiskFilter, setPresetRiskFilter] = useState<string>('Tutti');
   const [showJustEtf, setShowJustEtf] = useState(false);
+  const [showOutOfStrategy, setShowOutOfStrategy] = useState(false);
   const [selectedHealthId, setSelectedHealthId] = useState<string | null>(null);
   const [extraVisibleMacros, setExtraVisibleMacros] = useState<string[]>([]);
 
@@ -824,6 +825,47 @@ export function PortfolioAnalytics({
   const rebalancePlan = useMemo(
     () => computeRebalancePlan(rebalanceInputs, depositEur),
     [rebalanceInputs, depositEur],
+  );
+
+  // Split into Active-in-Strategy rows (sorted descending by target %) and
+  // Out-of-Strategy held rows (owned > 0 € but 0% target, sorted descending by held €)
+  // so BOTH Macro-Classi and Singoli Asset stay super clean while preserving exact math!
+  const { activePlanRows, outOfStrategyRows, outOfStrategyTotalEur, outOfStrategyTotalPct } =
+    useMemo(() => {
+      const active: typeof rebalancePlan = [];
+      const outOfStrat: typeof rebalancePlan = [];
+      for (const row of rebalancePlan) {
+        const isManualExtra = mode === 'macro' && extraVisibleMacros.includes(row.id);
+        if (row.targetPct > 0 || isManualExtra) {
+          active.push(row);
+        } else if (row.currentValueEur > 0.01) {
+          outOfStrat.push(row);
+        }
+      }
+      active.sort((a, b) => {
+        if (b.targetPct !== a.targetPct) return b.targetPct - a.targetPct;
+        return b.currentValueEur - a.currentValueEur;
+      });
+      outOfStrat.sort((a, b) => b.currentValueEur - a.currentValueEur);
+
+      const outEur = outOfStrat.reduce((acc, r) => acc + r.currentValueEur, 0);
+      const outPct = outOfStrat.reduce((acc, r) => acc + r.currentPct, 0);
+      return {
+        activePlanRows: active,
+        outOfStrategyRows: outOfStrat,
+        outOfStrategyTotalEur: outEur,
+        outOfStrategyTotalPct: outPct,
+      };
+    }, [rebalancePlan, mode, extraVisibleMacros]);
+
+  // Top underweight active classes/assets to suggest where to reallocate out-of-strategy funds
+  const topReallocationTargets = useMemo(
+    () =>
+      activePlanRows
+        .filter((r) => r.driftPct < -0.5)
+        .sort((a, b) => a.driftPct - b.driftPct)
+        .slice(0, 3),
+    [activePlanRows],
   );
 
   // Health Check Pills
@@ -1810,9 +1852,9 @@ export function PortfolioAnalytics({
                   </div>
                 )}
 
-                {/* Allocation Rows */}
+                {/* Allocation Rows (Active in Strategy, sorted descending by Target %) */}
                 <div className="space-y-2.5">
-                  {rebalancePlan.map((row) => {
+                  {activePlanRows.map((row) => {
                     const isUnderweight = row.driftPct < -0.5;
                     const isOverweight = row.driftPct > 0.5;
                     const isMissingVirtual = row.id.startsWith('missing:');
@@ -1996,6 +2038,115 @@ export function PortfolioAnalytics({
                     );
                   })}
                 </div>
+
+                {/* Out-of-Strategy Held Assets / Categories Toggle (Both Macro-Classi & Singoli Asset) */}
+                {outOfStrategyRows.length > 0 && (
+                  <div className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.04] overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowOutOfStrategy((v) => !v)}
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-amber-500/[0.06] transition cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                        <AlertTriangle className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                        <span className="text-xs font-semibold text-amber-200">
+                          Fuori Strategia ({outOfStrategyRows.length}{' '}
+                          {mode === 'macro'
+                            ? outOfStrategyRows.length === 1
+                              ? 'categoria'
+                              : 'categorie'
+                            : outOfStrategyRows.length === 1
+                            ? 'asset'
+                            : 'asset'}
+                          )
+                        </span>
+                        <span className="text-[11px] text-amber-300/80 lg-num privacy-blur">
+                          {formatEur(outOfStrategyTotalEur, 0)} ({outOfStrategyTotalPct.toFixed(1)}%)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-amber-200 shrink-0">
+                        <span className="hidden sm:inline">
+                          {showOutOfStrategy ? 'Nascondi' : 'Come riallocare'}
+                        </span>
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 transition-transform ${
+                            showOutOfStrategy ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </div>
+                    </button>
+
+                    {showOutOfStrategy && (
+                      <div className="px-3.5 pb-3.5 pt-1 space-y-2.5 border-t border-amber-500/15 lg-animate-pop">
+                        <p className="text-[11px] text-zinc-300 leading-relaxed">
+                          Possiedi questi strumenti ma la strategia attiva assegna loro{' '}
+                          <strong className="text-white">0%</strong>. Puoi lasciarli diluire con i
+                          prossimi PAC (senza pagare tasse) oppure riallocare{' '}
+                          <strong className="text-amber-200 lg-num privacy-blur">
+                            {formatEur(outOfStrategyTotalEur, 0)}
+                          </strong>
+                          {topReallocationTargets.length > 0 ? (
+                            <>
+                              {' '}verso le aree sottopeso:{' '}
+                              <strong className="text-[#30D158]">
+                                {topReallocationTargets
+                                  .map((t) => `${t.label} (target ${t.targetPct}%)`)
+                                  .join(', ')}
+                              </strong>
+                              .
+                            </>
+                          ) : (
+                            '.'
+                          )}
+                        </p>
+
+                        <div className="space-y-1.5">
+                          {outOfStrategyRows.map((row) => (
+                            <div
+                              key={`oos-${row.id}`}
+                              className="rounded-xl bg-black/30 border border-white/[0.07] px-3 py-2 flex items-center justify-between gap-2"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="h-2 w-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: row.color }}
+                                />
+                                <span className="text-xs font-medium text-zinc-200 truncate">
+                                  {row.label}
+                                </span>
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 shrink-0">
+                                  Target 0%
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0 text-[11px] lg-num">
+                                <span className="text-zinc-300 font-semibold privacy-blur">
+                                  {formatEur(row.currentValueEur, 0)}
+                                </span>
+                                <span className="text-zinc-500">({row.currentPct.toFixed(1)}%)</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (mode === 'macro') {
+                                      setExtraVisibleMacros((prev) =>
+                                        prev.includes(row.id) ? prev : [...prev, row.id],
+                                      );
+                                    } else {
+                                      handleTargetInputChange(row.id, '5');
+                                    }
+                                  }}
+                                  className="text-[10px] font-medium px-2 py-0.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10 transition cursor-pointer"
+                                  title="Includi manualmente nella strategia"
+                                >
+                                  Includi
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Add Hidden Macro-Classes */}
                 {mode === 'macro' && hiddenMacros.length > 0 && (
