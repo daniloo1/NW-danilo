@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Save } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
+import { useFeedback } from '../context/FeedbackContext';
 import { supabase } from '../lib/supabase';
 import { formatEur, MONTH_LABELS, SUPPORTED_YEARS } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
@@ -8,6 +9,7 @@ import { EurAmount } from '../components/EurAmount';
 
 export function IncomePage() {
   const { userId, selectedYear, setSelectedYear, incomes, reloadAll } = useFinance();
+  const { toast } = useFeedback();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -70,7 +72,13 @@ export function IncomePage() {
         if (error) throw error;
         setEdits({});
         await reloadAll();
+        toast({ message: `Stipendi ed entrate ${selectedYear} salvati`, type: 'success' });
       }
+    } catch (err) {
+      toast({
+        message: err instanceof Error ? err.message : 'Errore salvataggio entrate',
+        type: 'error',
+      });
     } finally {
       setSaving(false);
     }
@@ -161,21 +169,25 @@ export function IncomePage() {
                   </td>
                   <td className="py-2 pr-4">
                     <input
-                      type="number"
-                      step="0.01"
+                      type="text"
+                      inputMode="decimal"
                       placeholder="0.00"
                       value={getValue(selectedYear, m, 'salary')}
-                      onChange={(e) => setValue(selectedYear, m, 'salary', e.target.value)}
+                      onChange={(e) =>
+                        setValue(selectedYear, m, 'salary', e.target.value.replace(/[^0-9.,]/g, ''))
+                      }
                       className="lg-input w-36 px-3 py-1.5 text-sm lg-num"
                     />
                   </td>
                   <td className="py-2 pr-4">
                     <input
-                      type="number"
-                      step="0.01"
+                      type="text"
+                      inputMode="decimal"
                       placeholder="0.00"
                       value={getValue(selectedYear, m, 'extra')}
-                      onChange={(e) => setValue(selectedYear, m, 'extra', e.target.value)}
+                      onChange={(e) =>
+                        setValue(selectedYear, m, 'extra', e.target.value.replace(/[^0-9.,]/g, ''))
+                      }
                       className="lg-input w-36 px-3 py-1.5 text-sm text-zinc-200 lg-num"
                     />
                   </td>

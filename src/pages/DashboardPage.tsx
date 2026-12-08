@@ -20,6 +20,8 @@ import {
   Camera,
   CheckCircle2,
   ChevronRight,
+  Clock,
+  Info,
   PiggyBank,
   Star,
   Target,
@@ -30,29 +32,20 @@ import { useFinance } from '../context/FinanceContext';
 import {
   computeMonthlyCashflow,
   computePortfolioPositions,
+  estimateGoalTimeline,
   formatEur,
   formatMonthYearLabel,
   formatPct,
+  mapAssetToMacroClass,
   MONTH_LABELS,
   SUPPORTED_YEARS,
+  type GoalTimelineEstimate,
 } from '../lib/financeMath';
+import { estimateStrategyMetrics, getMacroClassColor } from '../lib/portfolioAdvisor';
 import { refreshLivePrices, supabase } from '../lib/supabase';
 import { LiquidSelect } from '../components/LiquidSelect';
 import { EurAmount } from '../components/EurAmount';
 import type { AssetPrice, Category } from '../types/finance';
-
-const PALETTE = [
-  '#6366f1',
-  '#10b981',
-  '#f59e0b',
-  '#3b82f6',
-  '#ec4899',
-  '#8b5cf6',
-  '#06b6d4',
-  '#f97316',
-  '#14b8a6',
-  '#64748b',
-];
 
 export function DashboardPage() {
   const {
@@ -73,10 +66,6 @@ export function DashboardPage() {
     snapshots,
     totalLiquidity,
     operationalLiquidityTotal,
-    houseFundTotal,
-    longTermValue,
-    housePacMonthly,
-    longTermPacMonthly,
     totalInvestmentsValue,
     totalNetWorth,
     totalPortfolioPnl,
@@ -94,6 +83,7 @@ export function DashboardPage() {
   const [dismissSnapReminder, setDismissSnapReminder] = useState(false);
   const [savingOneClickSnap, setSavingOneClickSnap] = useState(false);
   const [snapToast, setSnapToast] = useState<string | null>(null);
+  const [activeTimelineInfoId, setActiveTimelineInfoId] = useState<string | null>(null);
 
   const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -187,14 +177,19 @@ export function DashboardPage() {
   const nwGoal = settings?.nw_goal_eur ?? 100000;
   const goalPct = nwGoal > 0 ? totalNetWorth / nwGoal : 0;
 
-  // Average net salary for selected year (> 0)
+  // Average net salary & extra income for selected year (> 0)
   const salaryEntries = incomes.filter(
     (i) => i.year === selectedYear && i.entry_type === 'salary' && Number(i.amount) > 0,
+  );
+  const extraEntries = incomes.filter(
+    (i) => i.year === selectedYear && i.entry_type === 'extra' && Number(i.amount) > 0,
   );
   const avgSalary =
     salaryEntries.length > 0
       ? salaryEntries.reduce((acc, i) => acc + Number(i.amount), 0) / salaryEntries.length
       : 0;
+  const totalExtraYear = extraEntries.reduce((acc, i) => acc + Number(i.amount), 0);
+  const avgMonthlyIncomeTotal = avgSalary + totalExtraYear / 12;
 
   const currentMonthExpenses = expenses.filter((e) => e.expense_date.startsWith(scopedMonthStr));
   const currentMonthSpend = currentMonthExpenses.reduce((acc, e) => acc + Number(e.amount), 0);
@@ -202,9 +197,30 @@ export function DashboardPage() {
     .filter((e) => e.expense_date.startsWith(scopedPrevMonthStr))
     .reduce((acc, e) => acc + Number(e.amount), 0);
 
-  const estimatedSaving = avgSalary - currentMonthSpend;
-  const savingRate = avgSalary > 0 ? estimatedSaving / avgSalary : 0;
+  // Real annual monthly average spending (prevents inflated saving rate on day 1-10 of the month)
+  const activeExpenseMonthsCount = Math.max(
+    1,
+    new Set(yearExpensesAll.map((e) => e.expense_date.slice(0, 7))).size,
+  );
+  const yearTotalExpenses = yearExpensesAll.reduce((acc, e) => acc + Number(e.amount), 0);
+  const avgMonthlyExpensesReal = yearExpensesAll.length > 0 ? yearTotalExpenses / activeExpenseMonthsCount : 0;
+
+  const avgMonthlySavingReal = avgMonthlyIncomeTotal - avgMonthlyExpensesReal;
+  const avgSavingRateReal = avgMonthlyIncomeTotal > 0 ? avgMonthlySavingReal / avgMonthlyIncomeTotal : 0;
+  const currentMonthSaving = avgSalary - currentMonthSpend;
   const spendDeltaPrev = currentMonthSpend - prevMonthSpend;
+
+  // Historical monthly NW growth rate across snapshots (for transparent comparison in info banner)
+  const historicalMonthlyNwDelta = useMemo(() => {
+    if (snapshots.length < 2) return null;
+    const first = snapshots[0];
+    const last = snapshots[snapshots.length - 1];
+    const [y1, m1] = first.snapshot_month.split('-').map(Number);
+    const [y2, m2] = last.snapshot_month.split('-').map(Number);
+    const monthsDiff = (y2 - y1) * 12 + (m2 - m1);
+    if (monthsDiff <= 0) return null;
+    return (Number(last.total_nw_eur) - Number(first.total_nw_eur)) / monthsDiff;
+  }, [snapshots]);
 
   // Category breakdown (month or full selectedYear, clickable for subcategory drill-down)
   const categoryBreakdown = useMemo(() => {
@@ -354,11 +370,11 @@ export function DashboardPage() {
       return list.filter((x) => x.value > 0);
     }
     const list = [
-      { name: 'Liquidità Conti', value: Number(totalLiquidity.toFixed(2)), color: '#0ea5e9' },
-      ...activePositions.map((p, idx) => ({
+      { name: 'Liquidità Conti', value: Number(totalLiquidity.toFixed(2)), color: getMacroClassColor('Liquidità') },
+      ...activePositions.map((p) => ({
         name: p.asset.name,
         value: Number(p.marketValueEur.toFixed(2)),
-        color: PALETTE[idx % PALETTE.length],
+        color: getMacroClassColor(mapAssetToMacroClass(p.asset.asset_type, p.asset.name)),
       })),
     ].filter((x) => x.value > 0);
     return list;
@@ -376,7 +392,41 @@ export function DashboardPage() {
     .filter((p) => p.is_active)
     .reduce((acc, p) => acc + Number(p.monthly_amount_eur), 0);
   const liqRatio = totalNetWorth > 0 ? totalLiquidity / totalNetWorth : 0;
-  const invRatio = totalNetWorth > 0 ? longTermValue / totalNetWorth : 0;
+
+  // Weighted expected annual return for Total NW from user's active strategy (investments) + 1% (liquidity)
+  const nwStrategyExpectedReturnPct = useMemo(() => {
+    const savedMacro =
+      settings?.target_allocation_json?.strategiesByScope?.total?.macroTargets ??
+      settings?.target_allocation_json?.macroTargets;
+    const invReturn =
+      savedMacro && Object.values(savedMacro).some((v) => Number(v) > 0)
+        ? estimateStrategyMetrics(savedMacro).expectedReturnPct
+        : 5.5;
+    if (totalNetWorth <= 0) return invReturn;
+    const invWeight = Math.min(1, Math.max(0, totalInvestmentsValue / totalNetWorth));
+    const liqWeight = 1 - invWeight;
+    return Number((invWeight * invReturn + liqWeight * 1.0).toFixed(2));
+  }, [settings, totalNetWorth, totalInvestmentsValue]);
+
+  const nwMonthlyPaceUsed =
+    avgMonthlySavingReal > 0 ? avgMonthlySavingReal : totalPacMonthly > 0 ? totalPacMonthly : 0;
+  const nwMonthlyPaceSource =
+    avgMonthlySavingReal > 0
+      ? `Risparmio medio reale ${selectedYear}`
+      : totalPacMonthly > 0
+      ? 'Flusso PAC mensile attivo'
+      : 'Nessun risparmio mensile rilevato';
+
+  const nwTimeline: GoalTimelineEstimate = useMemo(
+    () =>
+      estimateGoalTimeline({
+        currentEur: totalNetWorth,
+        targetEur: nwGoal,
+        monthlyContributionEur: nwMonthlyPaceUsed,
+        expectedAnnualReturnPct: nwStrategyExpectedReturnPct,
+      }),
+    [totalNetWorth, nwGoal, nwMonthlyPaceUsed, nwStrategyExpectedReturnPct],
+  );
 
   const dynamicGoalCards = useMemo(() => {
     const goals =
@@ -408,9 +458,26 @@ export function DashboardPage() {
           ? Number(settings?.house_goal_eur)
           : null;
       const progressPct = targetEur ? totalVal / targetEur : null;
-      const monthsEst =
-        targetEur && targetEur > totalVal && pacMonthly > 0
-          ? Math.ceil((targetEur - totalVal) / pacMonthly)
+
+      const scopeSavedMacro =
+        settings?.target_allocation_json?.strategiesByScope?.[g.slug]?.macroTargets;
+      const projReturnPct =
+        scopeSavedMacro && Object.values(scopeSavedMacro).some((v) => Number(v) > 0)
+          ? Number(estimateStrategyMetrics(scopeSavedMacro).expectedReturnPct.toFixed(1))
+          : g.slug === 'house'
+          ? 2.8
+          : g.slug === 'long_term'
+          ? 6.5
+          : 5.0;
+
+      const timeline =
+        targetEur && targetEur > 0
+          ? estimateGoalTimeline({
+              currentEur: totalVal,
+              targetEur,
+              monthlyContributionEur: pacMonthly,
+              expectedAnnualReturnPct: projReturnPct,
+            })
           : null;
 
       return {
@@ -423,10 +490,61 @@ export function DashboardPage() {
         pacMonthly,
         targetEur,
         progressPct,
-        monthsEst,
+        projReturnPct,
+        timeline,
       };
     });
   }, [assetGoals, activePositions, bankAccounts, pacPlans, settings]);
+
+  const activeTimelineBanner = useMemo(() => {
+    if (!activeTimelineInfoId) return null;
+    if (activeTimelineInfoId === 'nw') {
+      return {
+        id: 'nw',
+        title: 'Come stimiamo il raggiungimento del Patrimonio Netto',
+        accent: '#e4e4e7',
+        timeline: nwTimeline,
+        paceSource: nwMonthlyPaceSource,
+        returnSource: `Rendimento composto ponderato (${nwStrategyExpectedReturnPct.toFixed(1)}%/anno tra strategia investimenti e liquidità 1%)`,
+        extraNotes: [
+          `Entrate medie ${selectedYear}: ${formatEur(avgMonthlyIncomeTotal, 0)}/m (stipendio ${formatEur(avgSalary, 0)}/m${totalExtraYear > 0 ? ` + extra ${formatEur(totalExtraYear / 12, 0)}/m` : ''})`,
+          `Spese medie reali ${selectedYear}: ${formatEur(avgMonthlyExpensesReal, 0)}/m su ${activeExpenseMonthsCount} mesi attivi`,
+          `Flusso PAC programmato: ${formatEur(totalPacMonthly, 0)}/m${historicalMonthlyNwDelta !== null ? ` • Crescita media storica snapshot: ${historicalMonthlyNwDelta >= 0 ? '+' : ''}${formatEur(historicalMonthlyNwDelta, 0)}/m` : ''}`,
+        ],
+      };
+    }
+    const card = dynamicGoalCards.find((c) => c.goal.id === activeTimelineInfoId);
+    if (!card || !card.timeline) return null;
+    return {
+      id: card.goal.id,
+      title: `Come stimiamo il target "${card.goal.label}"`,
+      accent: card.goal.color,
+      timeline: card.timeline,
+      paceSource:
+        card.pacMonthly > 0
+          ? `PAC mensile attivo dedicato a ${card.goal.label}`
+          : `Nessun PAC attivo collegato a ${card.goal.label}`,
+      returnSource: `Rendimento composto stimato ~${card.projReturnPct.toFixed(1)}%/anno (dalla strategia del progetto)`,
+      extraNotes: [
+        `Capitale attuale in ${card.goal.label}: ${formatEur(card.totalVal, 0)} (Asset ${formatEur(card.assetsVal, 0)} + Conti ${formatEur(card.banksVal, 0)})`,
+        `Versamento PAC mensile sul progetto: ${formatEur(card.pacMonthly, 0)}/mese`,
+      ],
+    };
+  }, [
+    activeTimelineInfoId,
+    nwTimeline,
+    nwMonthlyPaceSource,
+    nwStrategyExpectedReturnPct,
+    selectedYear,
+    avgMonthlyIncomeTotal,
+    avgSalary,
+    totalExtraYear,
+    avgMonthlyExpensesReal,
+    activeExpenseMonthsCount,
+    totalPacMonthly,
+    historicalMonthlyNwDelta,
+    dynamicGoalCards,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -527,8 +645,8 @@ export function DashboardPage() {
               )}
             </div>
           </div>
-          <div className="mt-3">
-            <div className="flex justify-between text-[11px] text-zinc-400 mb-1.5 lg-num">
+          <div className="mt-3 space-y-1.5">
+            <div className="flex justify-between items-center gap-2 text-[11px] text-zinc-400 lg-num">
               <span>{(goalPct * 100).toFixed(1)}% obiettivo</span>
               <span className="privacy-blur">{formatEur(nwGoal, 0)}</span>
             </div>
@@ -537,6 +655,34 @@ export function DashboardPage() {
                 className="h-full bg-zinc-200 rounded-full transition-all"
                 style={{ width: `${Math.min(100, goalPct * 100)}%` }}
               />
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 text-zinc-300 lg-num truncate">
+                <Clock className="h-3 w-3 text-[#30D158] shrink-0" />
+                {nwTimeline.status === 'reached' ? (
+                  <strong className="text-[#30D158]">Obiettivo raggiunto!</strong>
+                ) : nwTimeline.status === 'achievable' && nwTimeline.durationLabel ? (
+                  <>
+                    <strong className="text-white">{nwTimeline.durationLabel}</strong>
+                    <span className="text-zinc-500">• {nwTimeline.estimatedDateLabel}</span>
+                  </>
+                ) : (
+                  <span className="text-zinc-500">Tempistica N/D (inserisci entrate/PAC)</span>
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveTimelineInfoId((cur) => (cur === 'nw' ? null : 'nw'))}
+                title="Scopri su quali statistiche si basa questa stima"
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[10px] font-medium border transition cursor-pointer shrink-0 ${
+                  activeTimelineInfoId === 'nw'
+                    ? 'bg-white/15 border-white/30 text-white'
+                    : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white hover:border-white/20'
+                }`}
+              >
+                <Info className="h-3 w-3" />
+                Info
+              </button>
             </div>
           </div>
         </div>
@@ -567,15 +713,15 @@ export function DashboardPage() {
             </div>
 
             {card.targetEur && card.progressPct !== null ? (
-              <div className="mt-3">
-                <div className="flex justify-between text-[11px] text-zinc-400 mb-1.5 lg-num">
+              <div className="mt-3 space-y-1.5">
+                <div className="flex justify-between text-[11px] text-zinc-400 lg-num">
                   <span>
                     {(card.progressPct * 100).toFixed(1)}% su{' '}
                     <span className="privacy-blur">{formatEur(card.targetEur, 0)}</span>
                   </span>
-                  {card.monthsEst !== null && (
+                  {card.timeline?.status === 'achievable' && card.timeline.durationLabel && (
                     <span className="font-medium" style={{ color: card.goal.color }}>
-                      ~{card.monthsEst} mesi
+                      {card.timeline.durationLabel}
                     </span>
                   )}
                 </div>
@@ -588,6 +734,31 @@ export function DashboardPage() {
                     }}
                   />
                 </div>
+                {card.timeline && (
+                  <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+                    <span className="text-zinc-500 lg-num truncate">
+                      {card.timeline.status === 'reached'
+                        ? 'Target raggiunto!'
+                        : card.timeline.estimatedDateLabel
+                        ? `Stima: ${card.timeline.estimatedDateLabel}`
+                        : 'Aggiungi un PAC per la stima'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveTimelineInfoId((cur) => (cur === card.goal.id ? null : card.goal.id))
+                      }
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[10px] font-medium border transition cursor-pointer shrink-0 ${
+                        activeTimelineInfoId === card.goal.id
+                          ? 'bg-white/15 border-white/30 text-white'
+                          : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white hover:border-white/20'
+                      }`}
+                    >
+                      <Info className="h-3 w-3" />
+                      Info
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="mt-3 flex items-center justify-between text-xs lg-num">
@@ -648,6 +819,105 @@ export function DashboardPage() {
         </div>
       </div>
 
+      {/* Expandable Transparent Timeline Info Banner */}
+      {activeTimelineBanner && (
+        <div
+          className="lg-card p-4 sm:p-5 space-y-3 lg-animate-pop"
+          style={{ borderColor: `${activeTimelineBanner.accent}45` }}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div
+                className="h-8 w-8 rounded-xl flex items-center justify-center border shrink-0"
+                style={{
+                  backgroundColor: `${activeTimelineBanner.accent}18`,
+                  borderColor: `${activeTimelineBanner.accent}40`,
+                  color: activeTimelineBanner.accent,
+                }}
+              >
+                <Clock className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-white">
+                  {activeTimelineBanner.title}
+                </h3>
+                <p className="text-[11px] text-zinc-400">
+                  Calcolo trasparente basato sulle tue statistiche reali dell&apos;anno {selectedYear} e sull&apos;interesse composto
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTimelineInfoId(null)}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.08] transition cursor-pointer"
+              aria-label="Chiudi spiegazione"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="lg-card-nested p-3 space-y-0.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-400">
+                Quanto manca al target
+              </div>
+              <div className="text-sm font-bold text-white lg-num privacy-blur">
+                {formatEur(activeTimelineBanner.timeline.remainingEur, 0)}
+              </div>
+              <div className="text-[11px] text-zinc-500 lg-num privacy-blur">
+                Da {formatEur(activeTimelineBanner.timeline.currentEur, 0)} a{' '}
+                {formatEur(activeTimelineBanner.timeline.targetEur, 0)}
+              </div>
+            </div>
+
+            <div className="lg-card-nested p-3 space-y-0.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-400">
+                Ritmo mensile usato
+              </div>
+              <div className="text-sm font-bold text-[#30D158] lg-num privacy-blur">
+                +{formatEur(activeTimelineBanner.timeline.monthlyContributionEur, 0)}/mese
+              </div>
+              <div className="text-[11px] text-zinc-500">{activeTimelineBanner.paceSource}</div>
+            </div>
+
+            <div className="lg-card-nested p-3 space-y-0.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-400">
+                Effetto interesse composto
+              </div>
+              <div className="text-sm font-bold text-white lg-num">
+                {activeTimelineBanner.timeline.status === 'achievable'
+                  ? `${activeTimelineBanner.timeline.durationLabel} (${activeTimelineBanner.timeline.estimatedDateLabel})`
+                  : activeTimelineBanner.timeline.status === 'reached'
+                  ? 'Già raggiunto!'
+                  : 'Non stimabile'}
+              </div>
+              <div className="text-[11px] text-zinc-400 lg-num">
+                {activeTimelineBanner.timeline.monthsSavedByCompounding > 0 &&
+                activeTimelineBanner.timeline.monthsLinearNoReturn !== null ? (
+                  <>
+                    Solo risparmio: ~{(activeTimelineBanner.timeline.monthsLinearNoReturn / 12).toFixed(1)}a •{' '}
+                    <span className="text-[#30D158] font-medium">
+                      risparmi {activeTimelineBanner.timeline.monthsSavedByCompounding} mesi
+                    </span>
+                  </>
+                ) : (
+                  activeTimelineBanner.returnSource
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-black/25 border border-white/[0.06] px-3.5 py-2.5 text-[11px] text-zinc-300 space-y-1">
+            <div className="font-semibold text-zinc-200">{activeTimelineBanner.returnSource}</div>
+            {activeTimelineBanner.extraNotes.map((line, idx) => (
+              <div key={idx} className="text-zinc-400 privacy-blur">
+                • {line}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Secondary Monthly KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="lg-card p-4 flex items-center justify-between">
@@ -678,19 +948,21 @@ export function DashboardPage() {
 
         <div className="lg-card p-4 flex items-center justify-between">
           <div>
-            <div className="text-xs text-zinc-400">Risparmio mensile stimato</div>
+            <div className="text-xs text-zinc-400">Risparmio medio mensile ({selectedYear})</div>
             <div
               className={`text-lg font-bold mt-0.5 ${
-                estimatedSaving >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+                avgMonthlySavingReal >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
               }`}
             >
               <EurAmount
-                value={estimatedSaving}
+                value={avgMonthlySavingReal}
                 decimalClassName="text-[0.68em] opacity-75 font-medium"
               />
             </div>
-            <div className="text-[11px] text-zinc-400 lg-num">
-              {(savingRate * 100).toFixed(1)}% saving rate
+            <div className="text-[11px] text-zinc-400 lg-num privacy-blur">
+              {(avgSavingRateReal * 100).toFixed(1)}% saving rate • mese attuale{' '}
+              {currentMonthSaving >= 0 ? '+' : ''}
+              {formatEur(currentMonthSaving, 0)}
             </div>
           </div>
           <PiggyBank className="h-7 w-7 text-zinc-700" />
@@ -1116,34 +1388,36 @@ export function DashboardPage() {
         <div className="lg-card p-5 space-y-3">
           <h2 className="text-sm font-semibold text-white">Focus Operativo</h2>
           <div className="lg-card-nested p-3.5 text-xs">
-            <div className="font-semibold text-zinc-200 mb-1">Liquidità</div>
+            <div className="font-semibold text-zinc-200 mb-1">Liquidità &amp; Cuscinetto</div>
             <div className="text-zinc-300">
               {liqRatio > 0.6
-                ? 'Liquidità molto alta (>60%): valuta se una parte può lavorare meglio.'
-                : 'Liquidità proporzionata al patrimonio attuale.'}
+                ? 'Liquidità elevata (>60% del patrimonio): verifica su Strategia quanta parte allocare sui tuoi obiettivi.'
+                : `Liquidità al ${(liqRatio * 100).toFixed(0)}% del patrimonio (${formatEur(totalLiquidity, 0)} totali), ben bilanciata.`}
             </div>
           </div>
           <div className="lg-card-nested p-3.5 text-xs">
-            <div className="font-semibold text-[#30D158] mb-1">Portafoglio Long-Term</div>
-            <div className="text-zinc-300">
-              {invRatio < 0.25
-                ? (
-                  <>
-                    Quota Long-Term ({(invRatio * 100).toFixed(1)}% NW) contenuta: al netto del Fondo Casa (<span className="lg-num privacy-blur">{formatEur(houseFundTotal, 0)}</span>), il PAC Long-Term è <span className="lg-num privacy-blur">{formatEur(longTermPacMonthly, 0)}</span>/mese.
-                  </>
-                )
-                : (
-                  <>
-                    Quota Long-Term già solida ({(invRatio * 100).toFixed(1)}% NW), separata dal Fondo Casa (<span className="lg-num privacy-blur">{formatEur(houseFundTotal, 0)}</span>).
-                  </>
-                )}
+            <div className="font-semibold text-[#30D158] mb-1">Progetti Attivi ({dynamicGoalCards.length})</div>
+            <div className="text-zinc-300 space-y-0.5">
+              {dynamicGoalCards.slice(0, 3).map((c) => (
+                <div key={c.goal.id} className="flex items-center justify-between gap-2">
+                  <span className="truncate flex items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ backgroundColor: c.goal.color }} />
+                    {c.goal.label}
+                  </span>
+                  <span className="lg-num privacy-blur text-zinc-200 font-medium shrink-0">
+                    {formatEur(c.totalVal, 0)}
+                    {c.progressPct !== null ? ` (${(c.progressPct * 100).toFixed(0)}%)` : ''}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
           <div className="lg-card-nested p-3.5 text-xs">
-            <div className="font-semibold text-white mb-1">PAC Programmato</div>
+            <div className="font-semibold text-white mb-1">Ritmo Risparmio &amp; PAC</div>
             <div className="text-zinc-300">
-              Totale <span className="lg-num privacy-blur">{formatEur(totalPacMonthly, 0)}</span>/mese (Casa <span className="lg-num privacy-blur">{formatEur(housePacMonthly, 0)}</span> + Long <span className="lg-num privacy-blur">{formatEur(longTermPacMonthly, 0)}</span>) •{' '}
-              <span className="lg-num">{avgSalary > 0 ? `${((totalPacMonthly / avgSalary) * 100).toFixed(1)}%` : '0%'}</span> stipendio
+              PAC <span className="lg-num privacy-blur font-medium text-white">{formatEur(totalPacMonthly, 0)}/m</span> •
+              Risparmio medio <span className="lg-num privacy-blur font-medium text-[#30D158]">{formatEur(avgMonthlySavingReal, 0)}/m</span>{' '}
+              (<span className="lg-num">{(avgSavingRateReal * 100).toFixed(0)}%</span> delle entrate)
             </div>
           </div>
         </div>

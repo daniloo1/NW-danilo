@@ -6,6 +6,7 @@ import {
   computePortfolioPositions,
   computeRebalancePlan,
   computeXirr,
+  estimateGoalTimeline,
   simulatePacProjection,
 } from './financeMath';
 import {
@@ -462,5 +463,39 @@ describe('computeRebalancePlan', () => {
     const sum = Object.values(adapted).reduce((a, b) => a + b, 0);
     expect(adapted['Liquidità']).toBe(0);
     expect(sum).toBe(100);
+  });
+});
+
+describe('estimateGoalTimeline', () => {
+  it('computes compounded ETA, detects compounding savings, reached, and stalled goals', () => {
+    const reached = estimateGoalTimeline({
+      currentEur: 110000,
+      targetEur: 100000,
+      monthlyContributionEur: 1000,
+      expectedAnnualReturnPct: 5,
+    });
+    expect(reached.status).toBe('reached');
+    expect(reached.monthsWithReturn).toBe(0);
+
+    const achievable = estimateGoalTimeline({
+      currentEur: 20000,
+      targetEur: 100000,
+      monthlyContributionEur: 1000,
+      expectedAnnualReturnPct: 6,
+      nowDate: new Date(2026, 11, 1),
+    });
+    expect(achievable.status).toBe('achievable');
+    expect(achievable.monthsLinearNoReturn).toBe(80);
+    expect(achievable.monthsWithReturn!).toBeLessThan(80);
+    expect(achievable.monthsSavedByCompounding).toBeGreaterThan(0);
+    expect(achievable.estimatedDateLabel).toBeTruthy();
+
+    const stalled = estimateGoalTimeline({
+      currentEur: 10000,
+      targetEur: 100000,
+      monthlyContributionEur: 0,
+      expectedAnnualReturnPct: 0,
+    });
+    expect(stalled.status).toBe('stalled');
   });
 });

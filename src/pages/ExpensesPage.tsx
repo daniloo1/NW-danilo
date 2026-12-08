@@ -12,12 +12,14 @@ import {
   Repeat,
   Search,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { supabase } from '../lib/supabase';
 import { formatEur, SUPPORTED_YEARS } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
+import { CsvExpenseImportModal } from '../components/CsvExpenseImportModal';
 import type { Expense, RecurringExpense } from '../types/finance';
 
 export function ExpensesPage() {
@@ -34,6 +36,7 @@ export function ExpensesPage() {
   const { toast, confirmDialog } = useFeedback();
 
   const [activeTab, setActiveTab] = useState<'list' | 'recurring'>('list');
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
 
   // New Expense Form State
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -340,22 +343,33 @@ export function ExpensesPage() {
             Inserimento rapido con tendina dipendente e gestione spese mensili ricorrenti
           </p>
         </div>
-        <div className="lg-segmented w-fit">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setActiveTab('list')}
-            className={`lg-segmented-btn ${activeTab === 'list' ? 'lg-segmented-btn-active' : ''}`}
+            onClick={() => setCsvImportOpen(true)}
+            className="lg-btn lg-btn-secondary h-9 px-3 text-xs"
+            title="Importa spese da un estratto conto CSV"
           >
-            Registro Spese
+            <Upload className="h-3.5 w-3.5 text-[#30D158]" />
+            Importa CSV
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('recurring')}
-            className={`lg-segmented-btn ${activeTab === 'recurring' ? 'lg-segmented-btn-active' : ''}`}
-          >
-            <Repeat className="h-3.5 w-3.5" />
-            Ricorrenti ({recurringExpenses.filter((r) => r.is_active).length})
-          </button>
+          <div className="lg-segmented w-fit">
+            <button
+              type="button"
+              onClick={() => setActiveTab('list')}
+              className={`lg-segmented-btn ${activeTab === 'list' ? 'lg-segmented-btn-active' : ''}`}
+            >
+              Registro Spese
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('recurring')}
+              className={`lg-segmented-btn ${activeTab === 'recurring' ? 'lg-segmented-btn-active' : ''}`}
+            >
+              <Repeat className="h-3.5 w-3.5" />
+              Ricorrenti ({recurringExpenses.filter((r) => r.is_active).length})
+            </button>
+          </div>
         </div>
       </div>
 
@@ -997,6 +1011,11 @@ export function ExpensesPage() {
           </form>
         </div>
       )}
+
+      <CsvExpenseImportModal
+        open={csvImportOpen}
+        onClose={() => setCsvImportOpen(false)}
+      />
     </div>
   );
 }

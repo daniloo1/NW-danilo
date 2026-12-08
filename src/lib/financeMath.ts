@@ -856,3 +856,132 @@ export function computeRebalancePlan(
     };
   });
 }
+
+export interface GoalTimelineEstimate {
+  status: 'reached' | 'achievable' | 'stalled';
+  currentEur: number;
+  targetEur: number;
+  remainingEur: number;
+  monthlyContributionEur: number;
+  expectedAnnualReturnPct: number;
+  monthsWithReturn: number | null;
+  monthsLinearNoReturn: number | null;
+  monthsSavedByCompounding: number;
+  estimatedDateLabel: string | null;
+  durationLabel: string | null;
+}
+
+/**
+ * Stima realistica di raggiungimento di un obiettivo patrimoniale (Patrimonio Netto o singolo progetto)
+ * usando contributo mensile reale e capitalizzazione composta mensile, confrontata con il solo risparmio lineare.
+ */
+export function estimateGoalTimeline(params: {
+  currentEur: number;
+  targetEur: number;
+  monthlyContributionEur: number;
+  expectedAnnualReturnPct: number;
+  nowDate?: Date;
+  maxMonths?: number;
+}): GoalTimelineEstimate {
+  const {
+    currentEur,
+    targetEur,
+    monthlyContributionEur,
+    expectedAnnualReturnPct,
+    nowDate = new Date(),
+    maxMonths = 600,
+  } = params;
+
+  const safeCurrent = Math.max(0, Number.isFinite(currentEur) ? currentEur : 0);
+  const safeTarget = Math.max(0, Number.isFinite(targetEur) ? targetEur : 0);
+  const remainingEur = Math.max(0, safeTarget - safeCurrent);
+  const safeMonthly = Math.max(0, Number.isFinite(monthlyContributionEur) ? monthlyContributionEur : 0);
+  const safeAnnualPct = Math.max(0, Number.isFinite(expectedAnnualReturnPct) ? expectedAnnualReturnPct : 0);
+
+  if (safeTarget <= 0 || remainingEur <= 0.01) {
+    return {
+      status: 'reached',
+      currentEur: safeCurrent,
+      targetEur: safeTarget,
+      remainingEur: 0,
+      monthlyContributionEur: safeMonthly,
+      expectedAnnualReturnPct: safeAnnualPct,
+      monthsWithReturn: 0,
+      monthsLinearNoReturn: 0,
+      monthsSavedByCompounding: 0,
+      estimatedDateLabel: 'Raggiunto',
+      durationLabel: 'Raggiunto!',
+    };
+  }
+
+  const monthsLinearNoReturn =
+    safeMonthly > 0 ? Math.ceil(remainingEur / safeMonthly) : null;
+
+  const monthlyRate = safeAnnualPct > 0 ? Math.pow(1 + safeAnnualPct / 100, 1 / 12) - 1 : 0;
+
+  if (safeMonthly <= 0 && (monthlyRate <= 0 || safeCurrent <= 0)) {
+    return {
+      status: 'stalled',
+      currentEur: safeCurrent,
+      targetEur: safeTarget,
+      remainingEur,
+      monthlyContributionEur: safeMonthly,
+      expectedAnnualReturnPct: safeAnnualPct,
+      monthsWithReturn: null,
+      monthsLinearNoReturn: null,
+      monthsSavedByCompounding: 0,
+      estimatedDateLabel: null,
+      durationLabel: null,
+    };
+  }
+
+  let bal = safeCurrent;
+  let monthsWithReturn: number | null = null;
+  for (let m = 1; m <= maxMonths; m++) {
+    bal = bal * (1 + monthlyRate) + safeMonthly;
+    if (bal >= safeTarget) {
+      monthsWithReturn = m;
+      break;
+    }
+  }
+
+  if (monthsWithReturn === null) {
+    return {
+      status: 'stalled',
+      currentEur: safeCurrent,
+      targetEur: safeTarget,
+      remainingEur,
+      monthlyContributionEur: safeMonthly,
+      expectedAnnualReturnPct: safeAnnualPct,
+      monthsWithReturn: null,
+      monthsLinearNoReturn,
+      monthsSavedByCompounding: 0,
+      estimatedDateLabel: 'Oltre 50 anni',
+      durationLabel: '> 50 anni',
+    };
+  }
+
+  const futureDate = new Date(nowDate.getFullYear(), nowDate.getMonth() + monthsWithReturn, 1);
+  const estimatedDateLabel = `${MONTH_LABELS[futureDate.getMonth()]} ${futureDate.getFullYear()}`;
+  const durationLabel =
+    monthsWithReturn >= 18
+      ? `~${(monthsWithReturn / 12).toFixed(1).replace('.', ',')} anni`
+      : `~${monthsWithReturn} ${monthsWithReturn === 1 ? 'mese' : 'mesi'}`;
+
+  const monthsSavedByCompounding =
+    monthsLinearNoReturn !== null ? Math.max(0, monthsLinearNoReturn - monthsWithReturn) : 0;
+
+  return {
+    status: 'achievable',
+    currentEur: safeCurrent,
+    targetEur: safeTarget,
+    remainingEur,
+    monthlyContributionEur: safeMonthly,
+    expectedAnnualReturnPct: safeAnnualPct,
+    monthsWithReturn,
+    monthsLinearNoReturn,
+    monthsSavedByCompounding,
+    estimatedDateLabel,
+    durationLabel,
+  };
+}

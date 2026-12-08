@@ -150,6 +150,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="p-3 border-t border-white/10 space-y-2">
           <button
             type="button"
+            onClick={() => setQuickExpOpen(true)}
+            title="Inserisci Spesa Rapida"
+            className="lg-btn lg-btn-primary w-full px-3 py-2 text-xs"
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>Spesa Rapida</span>}
+          </button>
+          <button
+            type="button"
             onClick={() => setPrivacyMode((p) => !p)}
             title={privacyMode ? 'Mostra importi' : 'Modalità Privacy (nascondi importi)'}
             className="lg-btn lg-btn-secondary w-full px-3 py-2 text-xs"
@@ -289,18 +298,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </main>
 
-      {/* Desktop Quick Expense FAB */}
-      <button
-        type="button"
-        onClick={() => setQuickExpOpen(true)}
-        className="hidden md:inline-flex lg-btn lg-btn-primary fixed bottom-6 right-6 z-40 !rounded-full px-4 py-3 text-sm"
-        title="Inserisci Spesa Rapida"
-      >
-        <Plus className="h-4 w-4" />
-        Spesa Rapida
-      </button>
-
-      {/* Mobile Bottom Navigation Bar + Quick Add */}
+      {/* Mobile Bottom Navigation Bar (iOS style) + Quick Add */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 lg-sidebar backdrop-blur-xl border-t px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around">
         <NavLink
           to="/"
@@ -329,21 +327,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
           type="button"
           onClick={() => setQuickExpOpen(true)}
           aria-label="Inserimento Spesa Rapido"
-          className="lg-btn-primary -mt-5 h-12 w-12 !rounded-full flex items-center justify-center border-4 border-[var(--lg-bg-canvas)] cursor-pointer"
+          className="lg-btn-primary -mt-5 h-12 w-12 !rounded-full flex items-center justify-center border-4 border-[var(--lg-bg-canvas)] cursor-pointer shadow-lg shadow-black/50"
         >
           <Plus className="h-6 w-6" />
         </button>
-        <NavLink
-          to="/analisi"
-          className={({ isActive }) =>
-            `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
-              isActive ? 'text-white' : 'text-zinc-500'
-            }`
-          }
-        >
-          <BarChart3 className="h-5 w-5" />
-          <span>Analisi</span>
-        </NavLink>
         <NavLink
           to="/portafoglio"
           className={({ isActive }) =>
@@ -354,6 +341,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
         >
           <Briefcase className="h-5 w-5" />
           <span>Asset</span>
+        </NavLink>
+        <NavLink
+          to="/strategia"
+          className={({ isActive }) =>
+            `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
+              isActive ? 'text-white' : 'text-zinc-500'
+            }`
+          }
+        >
+          <Compass className="h-5 w-5" />
+          <span>Strategia</span>
         </NavLink>
       </nav>
 

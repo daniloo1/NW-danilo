@@ -82,7 +82,20 @@ export function PortfolioPage() {
   const [sellDate, setSellDate] = useState(new Date().toISOString().slice(0, 10));
   const [sellQty, setSellQty] = useState('');
   const [sellUnitPrice, setSellUnitPrice] = useState('');
+  const [sellManualPnl, setSellManualPnl] = useState('');
   const [sellNotes, setSellNotes] = useState('');
+
+  // Manual Realized P&L Editor (for Closed positions & individual SELL transactions)
+  const [editingPnl, setEditingPnl] = useState<{
+    mode: 'tx' | 'closed_asset';
+    txId?: string;
+    assetId: string;
+    assetName: string;
+    txDate?: string;
+    currentPnl: number;
+    inputValue: string;
+  } | null>(null);
+  const [savingPnl, setSavingPnl] = useState(false);
 
   // Bank Account Manual Edit/Add
   const [bankEdits, setBankEdits] = useState<Record<string, { balance: string; note: string }>>({});
@@ -281,6 +294,7 @@ export function PortfolioPage() {
     setSellPos(pos);
     setSellQty(String(pos.quantity));
     setSellUnitPrice(String(pos.livePriceEur));
+    setSellManualPnl('');
     setSellNotes('');
   };
 
@@ -297,6 +311,14 @@ export function PortfolioPage() {
     setSavingTx(true);
     try {
       const unitP = parseFloat(sellUnitPrice.replace(',', '.')) || 0;
+      const parsedManual =
+        sellManualPnl.trim() !== ''
+          ? parseFloat(sellManualPnl.replace(',', '.'))
+          : NaN;
+      const finalRealizedPnl = Number.isFinite(parsedManual)
+        ? parsedManual
+        : sellPreview.realizedPnlEur;
+
       const { error } = await supabase.from('asset_transactions').insert({
         user_id: userId,
         asset_id: sellPos.asset.id,
@@ -306,7 +328,7 @@ export function PortfolioPage() {
         quantity: sellPreview.validSellQty,
         unit_price_eur: unitP,
         total_amount_eur: Number(sellPreview.proceedsEur.toFixed(4)),
-        realized_pnl_eur: Number(sellPreview.realizedPnlEur.toFixed(4)),
+        realized_pnl_eur: Number(finalRealizedPnl.toFixed(4)),
         notes: sellNotes.trim() || null,
       });
       if (error) throw error;
@@ -316,10 +338,93 @@ export function PortfolioPage() {
       }
       setSellPos(null);
       await reloadAll();
+      toast({ message: `Vendita registrata (P&L: ${finalRealizedPnl >= 0 ? '+' : ''}${formatEur(finalRealizedPnl)})`, type: 'success' });
     } finally {
       setSavingTx(false);
     }
   };
+
+  const handleSaveEditedPnl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPnl || !userId) return;
+    const parsed = parseFloat(editingPnl.inputValue.replace(',', '.'));
+    if (!Number.isFinite(parsed)) {
+      toast({ message: 'Inserisci un numero valido (es. 125.50 o -45.20)', type: 'error' });
+      return;
+    }
+    setSavingPnl(true);
+    try {
+      if (editingPnl.mode === 'tx' && editingPnl.txId) {
+        const { error } = await supabase
+          .from('asset_transactions')
+          .update({ realized_pnl_eur: Number(parsed.toFixed(4)) })
+          .eq('id', editingPnl.txId);
+        if (error) throw error;
+      } else {
+        // Closed asset: adjust the latest SELL transaction so the total realized P&L equals the exact entered value
+        const assetSells = assetTransactions
+          .filter((t) => t.asset_id === editingPnl.assetId && t.tx_type === 'SELL')
+          .sort((a, b) => b.tx_date.localeCompare(a.tx_date));
+        if (assetSells.length > 0) {
+          const latestSell = assetSells[0];
+          const otherSellsPnl = assetSells
+            .slice(1)
+            .reduce((acc, t) => acc + Number(t.realized_pnl_eur ?? 0), 0);
+          const nextLatestPnl = parsed - otherSellsPnl;
+          const { error } = await supabase
+            .from('asset_transactions')
+            .update({ realized_pnl_eur: Number(nextLatestPnl.toFixed(4)) })
+            .eq('id', latestSell.id);
+          if (error) throw error;
+        } else {
+          // Edge case: closed asset without SELL row -> create a 0-qty adjustment SELL row
+          const { error } = await supabase.from('asset_transactions').insert({
+            user_id: userId,
+            asset_id: editingPnl.assetId,
+            tx_date: new Date().toISOString().slice(0, 10),
+            tx_type: 'SELL',
+            tag: 'Rettifica Fiscale',
+            quantity: 0,
+            unit_price_eur: 0,
+            total_amount_eur: 0,
+            realized_pnl_eur: Number(parsed.toFixed(4)),
+            notes: 'Plus/minusvalenza inserita manualmente',
+          });
+          if (error) throw error;
+        }
+      }
+      setEditingPnl(null);
+      await reloadAll();
+      toast({
+        message: `Plus/minusvalenza aggiornata a ${parsed >= 0 ? '+' : ''}${formatEur(parsed)}`,
+        type: 'success',
+      });
+    } catch (err) {
+      toast({
+        message: err instanceof Error ? err.message : 'Errore salvataggio P&L',
+        type: 'error',
+      });
+    } finally {
+      setSavingPnl(false);
+    }
+  };
+
+  // Italian Fiscal Backpack (Zainetto Fiscale): realized gains & losses grouped by year with +4yr carryforward expiry
+  const fiscalSummaryByYear = useMemo(() => {
+    const map = new Map<string, { year: string; gains: number; losses: number; net: number; count: number }>();
+    for (const tx of assetTransactions) {
+      if (tx.tx_type !== 'SELL' || tx.realized_pnl_eur === null || tx.realized_pnl_eur === undefined) continue;
+      const yr = tx.tx_date.slice(0, 4) || 'N/D';
+      const val = Number(tx.realized_pnl_eur);
+      const cur = map.get(yr) ?? { year: yr, gains: 0, losses: 0, net: 0, count: 0 };
+      if (val >= 0) cur.gains += val;
+      else cur.losses += val;
+      cur.net += val;
+      cur.count += 1;
+      map.set(yr, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.year.localeCompare(a.year));
+  }, [assetTransactions]);
 
   const handleDeleteTx = async (txId: string, assetId: string) => {
     const targetTx = assetTransactions.find((t) => t.id === txId);
@@ -801,41 +906,123 @@ export function PortfolioPage() {
               Nessuna posizione chiusa al momento. Quando vendi il 100% di un asset, apparirà qui con il totale del P&amp;L realizzato.
             </div>
           ) : (
-            <table className="lg-table text-sm">
-              <thead>
-                <tr>
-                  <th className="pb-2.5">Strumento</th>
-                  <th className="pb-2.5">Ticker</th>
-                  <th className="pb-2.5 text-right">Plusvalenza / Minusvalenza Realizzata</th>
-                  <th className="pb-2.5 text-right">Azioni</th>
-                </tr>
-              </thead>
-              <tbody>
-                {closedPositions.map((pos) => (
-                  <tr key={pos.asset.id}>
-                    <td className="py-3 font-medium text-white">{pos.asset.name}</td>
-                    <td className="py-3 font-mono text-xs text-zinc-400">{pos.asset.ticker_yahoo}</td>
-                    <td
-                      className={`py-3 text-right lg-num privacy-blur font-semibold ${
-                        pos.realizedPnlEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+            <div className="space-y-5">
+              {/* Zainetto Fiscale Italia (Plusvalenze / Minusvalenze per Anno) */}
+              {fiscalSummaryByYear.length > 0 && (
+                <div className="lg-card-nested p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-white">
+                        Zainetto Fiscale (Plusvalenze &amp; Minusvalenze Realizzate)
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        In Italia le minusvalenze sono compensabili entro 4 anni solari successivi (con Azioni, ETC, BTP, Certificati)
+                      </div>
+                    </div>
+                    <span
+                      className={`text-xs font-bold lg-num privacy-blur px-2.5 py-1 rounded-xl border ${
+                        totalRealizedPnl >= 0
+                          ? 'bg-[#30D158]/12 border-[#30D158]/30 text-[#30D158]'
+                          : 'bg-[#FF453A]/12 border-[#FF453A]/30 text-[#FF453A]'
                       }`}
                     >
-                      {pos.realizedPnlEur >= 0 ? '+' : ''}
-                      {formatEur(pos.realizedPnlEur)}
-                    </td>
-                    <td className="py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openBuyModal(pos.asset.id)}
-                        className="lg-btn lg-btn-secondary h-8 px-3 text-xs"
-                      >
-                        Riacquista
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      Saldo totale: {totalRealizedPnl >= 0 ? '+' : ''}
+                      {formatEur(totalRealizedPnl)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {fiscalSummaryByYear.map((yr) => {
+                      const numYear = parseInt(yr.year, 10);
+                      const expiryYear = Number.isFinite(numYear) ? numYear + 4 : null;
+                      return (
+                        <div
+                          key={yr.year}
+                          className="rounded-xl bg-black/30 border border-white/[0.07] p-3 space-y-1 text-xs"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-white">Anno {yr.year}</span>
+                            <span
+                              className={`font-bold lg-num privacy-blur ${
+                                yr.net >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+                              }`}
+                            >
+                              {yr.net >= 0 ? '+' : ''}
+                              {formatEur(yr.net)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-zinc-400 lg-num privacy-blur">
+                            <span>Plus: +{formatEur(yr.gains)}</span>
+                            <span>Minus: {formatEur(yr.losses)}</span>
+                          </div>
+                          {yr.losses < 0 && expiryYear && (
+                            <div className="text-[10px] text-amber-300/90 pt-0.5">
+                              Scadenza recupero minus: 31/12/{expiryYear}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="overflow-x-auto">
+                <table className="lg-table text-sm">
+                  <thead>
+                    <tr>
+                      <th className="pb-2.5">Strumento</th>
+                      <th className="pb-2.5">Ticker</th>
+                      <th className="pb-2.5 text-right">Plusvalenza / Minusvalenza Realizzata</th>
+                      <th className="pb-2.5 text-right">Azioni</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {closedPositions.map((pos) => (
+                      <tr key={pos.asset.id}>
+                        <td className="py-3 font-medium text-white">{pos.asset.name}</td>
+                        <td className="py-3 font-mono text-xs text-zinc-400">{pos.asset.ticker_yahoo}</td>
+                        <td
+                          className={`py-3 text-right lg-num privacy-blur font-semibold ${
+                            pos.realizedPnlEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+                          }`}
+                        >
+                          {pos.realizedPnlEur >= 0 ? '+' : ''}
+                          {formatEur(pos.realizedPnlEur)}
+                        </td>
+                        <td className="py-3 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingPnl({
+                                  mode: 'closed_asset',
+                                  assetId: pos.asset.id,
+                                  assetName: pos.asset.name,
+                                  currentPnl: pos.realizedPnlEur,
+                                  inputValue: String(Number(pos.realizedPnlEur.toFixed(2))),
+                                })
+                              }
+                              className="lg-btn lg-btn-secondary h-8 px-2.5 text-xs"
+                              title="Inserisci o correggi manualmente la plusvalenza/minusvalenza fiscale"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              Modifica P&amp;L
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openBuyModal(pos.asset.id)}
+                              className="lg-btn lg-btn-secondary h-8 px-3 text-xs"
+                            >
+                              Riacquista
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -951,17 +1138,41 @@ export function PortfolioPage() {
                         </button>
                       </div>
                     </div>
-                    {tx.realized_pnl_eur !== null && (
+                    {tx.tx_type === 'SELL' && (
                       <div className="pt-1.5 border-t border-white/5 flex items-center justify-between text-[11px]">
                         <span className="text-zinc-400">P&amp;L Realizzato</span>
-                        <span
-                          className={`lg-num privacy-blur font-semibold ${
-                            tx.realized_pnl_eur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
-                          }`}
-                        >
-                          {tx.realized_pnl_eur >= 0 ? '+' : ''}
-                          {formatEur(tx.realized_pnl_eur)}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`lg-num privacy-blur font-semibold ${
+                              (tx.realized_pnl_eur ?? 0) >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+                            }`}
+                          >
+                            {tx.realized_pnl_eur !== null
+                              ? `${tx.realized_pnl_eur >= 0 ? '+' : ''}${formatEur(tx.realized_pnl_eur)}`
+                              : 'N/D'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingPnl({
+                                mode: 'tx',
+                                txId: tx.id,
+                                assetId: tx.asset_id,
+                                assetName: assetMap.get(tx.asset_id)?.name ?? 'Asset',
+                                txDate: tx.tx_date,
+                                currentPnl: Number(tx.realized_pnl_eur ?? 0),
+                                inputValue:
+                                  tx.realized_pnl_eur !== null
+                                    ? String(Number(tx.realized_pnl_eur.toFixed(2)))
+                                    : '',
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 border border-white/10 text-[10px] cursor-pointer"
+                          >
+                            <Pencil className="h-2.5 w-2.5" />
+                            Modifica
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1019,7 +1230,36 @@ export function PortfolioPage() {
                         (tx.realized_pnl_eur ?? 0) >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
                       }`}
                     >
-                      {tx.realized_pnl_eur !== null ? formatEur(tx.realized_pnl_eur) : '—'}
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <span>
+                          {tx.realized_pnl_eur !== null
+                            ? `${tx.realized_pnl_eur >= 0 ? '+' : ''}${formatEur(tx.realized_pnl_eur)}`
+                            : '—'}
+                        </span>
+                        {tx.tx_type === 'SELL' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingPnl({
+                                mode: 'tx',
+                                txId: tx.id,
+                                assetId: tx.asset_id,
+                                assetName: assetMap.get(tx.asset_id)?.name ?? 'Asset',
+                                txDate: tx.tx_date,
+                                currentPnl: Number(tx.realized_pnl_eur ?? 0),
+                                inputValue:
+                                  tx.realized_pnl_eur !== null
+                                    ? String(Number(tx.realized_pnl_eur.toFixed(2)))
+                                    : '',
+                              })
+                            }
+                            title="Modifica manualmente plusvalenza/minusvalenza"
+                            className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2.5 text-right">
                       <button
@@ -1568,6 +1808,24 @@ export function PortfolioPage() {
                 </strong>
               </div>
               <div>
+                <label className="block text-xs text-zinc-400 mb-1">
+                  Plus/Minusvalenza manuale (€ — opzionale, sovrascrive la stima)
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder={
+                    sellPreview
+                      ? `Stima auto: ${sellPreview.realizedPnlEur >= 0 ? '+' : ''}${sellPreview.realizedPnlEur.toFixed(2)}`
+                      : 'Es. 120.50 oppure -45.00'
+                  }
+                  value={sellManualPnl}
+                  onChange={(e) => setSellManualPnl(e.target.value.replace(/[^0-9.,-]/g, ''))}
+                  className="lg-input w-full px-3 py-2 text-sm lg-num"
+                />
+              </div>
+
+              <div>
                 <label className="block text-xs text-zinc-400 mb-1">Note</label>
                 <input
                   type="text"
@@ -1702,6 +1960,24 @@ export function PortfolioPage() {
               )}
 
               <div>
+                <label className="block text-xs text-zinc-400 mb-1">
+                  Plus/Minusvalenza manuale (€ — opzionale, sovrascrive la stima)
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder={
+                    sellPreview
+                      ? `Stima auto: ${sellPreview.realizedPnlEur >= 0 ? '+' : ''}${sellPreview.realizedPnlEur.toFixed(2)}`
+                      : 'Es. 120.50 oppure -45.00'
+                  }
+                  value={sellManualPnl}
+                  onChange={(e) => setSellManualPnl(e.target.value.replace(/[^0-9.,-]/g, ''))}
+                  className="lg-input w-full px-3 py-2 text-sm lg-num"
+                />
+              </div>
+
+              <div>
                 <label className="block text-xs text-zinc-400 mb-1">Note</label>
                 <input
                   type="text"
@@ -1726,6 +2002,86 @@ export function PortfolioPage() {
                 className="lg-btn bg-[#FF453A] hover:bg-[#ff5a51] text-white px-4 py-2 text-sm disabled:opacity-50"
               >
                 {sellPreview?.isFullExit ? 'Chiudi Posizione (100%)' : 'Conferma Vendita'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Manual Edit Realized P&L (Plusvalenza / Minusvalenza) */}
+      {editingPnl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setEditingPnl(null)}
+        >
+          <form
+            onSubmit={handleSaveEditedPnl}
+            onClick={(e) => e.stopPropagation()}
+            className="lg-popover lg-animate-pop w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Pencil className="h-4 w-4 text-zinc-300" />
+                  Modifica Plus/Minusvalenza
+                </h3>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  {editingPnl.assetName}
+                  {editingPnl.txDate ? ` • Vendita del ${editingPnl.txDate}` : ' • Posizione chiusa'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPnl(null)}
+                className="lg-modal-close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs text-zinc-300">
+                Importo realizzato reale dal broker (€)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                autoFocus
+                required
+                placeholder="Es. 125.40 oppure -48.90"
+                value={editingPnl.inputValue}
+                onChange={(e) =>
+                  setEditingPnl((prev) =>
+                    prev
+                      ? { ...prev, inputValue: e.target.value.replace(/[^0-9.,-]/g, '') }
+                      : null,
+                  )
+                }
+                className="lg-input w-full px-3 py-2.5 text-base font-semibold lg-num"
+              />
+              <p className="text-[11px] text-zinc-400 leading-relaxed">
+                Usa il segno positivo (es. <strong className="text-[#30D158]">120.50</strong>) per una{' '}
+                <strong className="text-zinc-200">plusvalenza</strong> o negativo (es.{' '}
+                <strong className="text-[#FF453A]">-45.20</strong>) per una{' '}
+                <strong className="text-zinc-200">minusvalenza</strong>. Aggiorna subito lo Zainetto Fiscale e la Dashboard.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditingPnl(null)}
+                className="lg-btn lg-btn-secondary px-4 py-2 text-sm"
+              >
+                Annulla
+              </button>
+              <button
+                type="submit"
+                disabled={savingPnl}
+                className="lg-btn lg-btn-primary px-4 py-2 text-sm disabled:opacity-50"
+              >
+                <Check className="h-3.5 w-3.5" />
+                {savingPnl ? 'Salvataggio...' : 'Salva P&L'}
               </button>
             </div>
           </form>

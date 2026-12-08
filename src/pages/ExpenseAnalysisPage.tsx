@@ -42,6 +42,19 @@ export function ExpenseAnalysisPage() {
     [filteredExpenses, categories, subcategories, selectedYear],
   );
 
+  const prevYear = selectedYear - 1;
+  const prevMatrix = useMemo(
+    () => buildExpenseMatrix(filteredExpenses, categories, subcategories, prevYear),
+    [filteredExpenses, categories, subcategories, prevYear],
+  );
+  const hasPrevYearData = prevMatrix.grandTotal > 0;
+  const prevCatTotals = useMemo(
+    () => new Map(prevMatrix.rows.map((r) => [r.category.id, r.total])),
+    [prevMatrix.rows],
+  );
+  const yoyTotalDeltaPct =
+    hasPrevYearData ? ((matrix.grandTotal - prevMatrix.grandTotal) / prevMatrix.grandTotal) * 100 : null;
+
   // Default drill-down category = highest-spending category in selectedYear
   const resolvedDrillCatId = useMemo(() => {
     if (drillCatId !== 'AUTO' && matrix.rows.some((r) => r.category.id === drillCatId)) {
@@ -167,6 +180,18 @@ export function ExpenseAnalysisPage() {
                 </span>
                 /mese
               </span>
+              {yoyTotalDeltaPct !== null && (
+                <span
+                  className={`ml-2 inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-semibold lg-num ${
+                    yoyTotalDeltaPct <= 0
+                      ? 'bg-[#30D158]/15 text-[#30D158]'
+                      : 'bg-[#FF453A]/15 text-[#FF453A]'
+                  }`}
+                >
+                  {yoyTotalDeltaPct >= 0 ? '+' : ''}
+                  {yoyTotalDeltaPct.toFixed(1)}% vs {prevYear}
+                </span>
+              )}
             </span>
           </div>
           <div className="relative w-full sm:w-64">
@@ -235,6 +260,9 @@ export function ExpenseAnalysisPage() {
                 <th className="pb-3 pl-3 text-right font-semibold text-white whitespace-nowrap">TOTALE {selectedYear}</th>
                 <th className="pb-3 pl-3 text-right font-medium whitespace-nowrap">Media/Mese</th>
                 <th className="pb-3 pl-3 text-right font-medium">%</th>
+                {hasPrevYearData && (
+                  <th className="pb-3 pl-3 text-right font-medium whitespace-nowrap">vs {prevYear}</th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -278,6 +306,26 @@ export function ExpenseAnalysisPage() {
                       <td className="py-2.5 pl-3 text-right lg-num text-zinc-400 whitespace-nowrap">
                         {pct.toFixed(1)}%
                       </td>
+                      {hasPrevYearData && (() => {
+                        const prevCat = prevCatTotals.get(row.category.id) ?? 0;
+                        const delta = prevCat > 0 ? ((row.total - prevCat) / prevCat) * 100 : null;
+                        return (
+                          <td className="py-2.5 pl-3 text-right lg-num whitespace-nowrap">
+                            {delta !== null ? (
+                              <span
+                                className={
+                                  delta <= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+                                }
+                              >
+                                {delta >= 0 ? '+' : ''}
+                                {delta.toFixed(0)}%
+                              </span>
+                            ) : (
+                              <span className="text-zinc-600">—</span>
+                            )}
+                          </td>
+                        );
+                      })()}
                     </tr>
 
                     {isOpen &&
@@ -303,6 +351,7 @@ export function ExpenseAnalysisPage() {
                           <td className="py-2 pl-3 text-right lg-num text-zinc-500 whitespace-nowrap">
                             {row.total > 0 ? `${((sub.total / row.total) * 100).toFixed(0)}%` : '0%'}
                           </td>
+                          {hasPrevYearData && <td className="py-2 pl-3 text-right text-zinc-700">—</td>}
                         </tr>
                       ))}
                   </React.Fragment>
@@ -324,6 +373,17 @@ export function ExpenseAnalysisPage() {
                   {formatEur(matrix.grandTotal / matrix.activeMonthCount)}
                 </td>
                 <td className="py-3 pl-3 text-right lg-num whitespace-nowrap">100%</td>
+                {hasPrevYearData && (
+                  <td
+                    className={`py-3 pl-3 text-right lg-num whitespace-nowrap ${
+                      (yoyTotalDeltaPct ?? 0) <= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+                    }`}
+                  >
+                    {yoyTotalDeltaPct !== null
+                      ? `${yoyTotalDeltaPct >= 0 ? '+' : ''}${yoyTotalDeltaPct.toFixed(1)}%`
+                      : '—'}
+                  </td>
+                )}
               </tr>
             </tbody>
           </table>
