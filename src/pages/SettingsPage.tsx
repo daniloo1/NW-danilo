@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { Download, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { Check, Download, KeyRound, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { changePinCode, supabase } from '../lib/supabase';
+import type { Category } from '../types/finance';
+
+const DEFAULT_UNCATEGORIZED_NAME = 'Senza categoria';
 
 export function SettingsPage() {
   const {
@@ -24,8 +27,10 @@ export function SettingsPage() {
   const [newGoalColor, setNewGoalColor] = useState('#8b5cf6');
   const [newGoalTarget, setNewGoalTarget] = useState('');
   const [newCatName, setNewCatName] = useState('');
-  const [newCatColor, setNewCatColor] = useState('#6366f1');
+  const [newCatColor, setNewCatColor] = useState('#71717a');
   const [subInputs, setSubInputs] = useState<Record<string, string>>({});
+  const [editingCat, setEditingCat] = useState<{ id: string; name: string; color: string } | null>(null);
+  const [deletingCatId, setDeletingCatId] = useState<string | null>(null);
   const [newPmName, setNewPmName] = useState('');
 
   // PIN change state
@@ -105,6 +110,94 @@ export function SettingsPage() {
       sort_order: subcategories.filter((s) => s.category_id === catId).length,
     });
     setSubInputs((prev) => ({ ...prev, [catId]: '' }));
+    await reloadAll();
+  };
+
+  const handleSaveCategoryEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCat || !editingCat.name.trim()) return;
+    await supabase
+      .from('categories')
+      .update({
+        name: editingCat.name.trim(),
+        color: editingCat.color,
+      })
+      .eq('id', editingCat.id);
+    setEditingCat(null);
+    await reloadAll();
+  };
+
+  const handleDeleteCategory = async (cat: Category) => {
+    if (!userId) return;
+    if (cat.name.trim().toLowerCase() === DEFAULT_UNCATEGORIZED_NAME.toLowerCase()) return;
+
+    const expCount = expenses.filter((e) => e.category_id === cat.id).length;
+    const msg =
+      expCount > 0
+        ? `Eliminare la categoria "${cat.name}"? Le ${expCount} spese associate verranno spostate in "${DEFAULT_UNCATEGORIZED_NAME}".`
+        : `Eliminare la categoria "${cat.name}" e le relative sottocategorie?`;
+    if (!confirm(msg)) return;
+
+    setDeletingCatId(cat.id);
+    try {
+      let fallback = categories.find(
+        (c) =>
+          c.id !== cat.id &&
+          c.name.trim().toLowerCase() === DEFAULT_UNCATEGORIZED_NAME.toLowerCase(),
+      );
+
+      if (!fallback) {
+        const { data: created, error: createErr } = await supabase
+          .from('categories')
+          .insert({
+            user_id: userId,
+            name: DEFAULT_UNCATEGORIZED_NAME,
+            color: '#71717a',
+            sort_order: 999,
+          })
+          .select()
+          .single();
+        if (createErr) throw createErr;
+        fallback = created as Category;
+      }
+
+      const { error: expErr } = await supabase
+        .from('expenses')
+        .update({ category_id: fallback.id, subcategory_id: null })
+        .eq('category_id', cat.id);
+      if (expErr) throw expErr;
+
+      const { error: recErr } = await supabase
+        .from('recurring_expenses')
+        .update({ category_id: fallback.id, subcategory_id: null })
+        .eq('category_id', cat.id);
+      if (recErr) throw recErr;
+
+      const { error: subErr } = await supabase
+        .from('subcategories')
+        .delete()
+        .eq('category_id', cat.id);
+      if (subErr) throw subErr;
+
+      const { error: catErr } = await supabase.from('categories').delete().eq('id', cat.id);
+      if (catErr) throw catErr;
+
+      if (editingCat?.id === cat.id) setEditingCat(null);
+      await reloadAll();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Errore eliminazione categoria');
+    } finally {
+      setDeletingCatId(null);
+    }
+  };
+
+  const handleDeleteSubcategory = async (subId: string) => {
+    await supabase.from('expenses').update({ subcategory_id: null }).eq('subcategory_id', subId);
+    await supabase
+      .from('recurring_expenses')
+      .update({ subcategory_id: null })
+      .eq('subcategory_id', subId);
+    await supabase.from('subcategories').delete().eq('id', subId);
     await reloadAll();
   };
 
@@ -191,21 +284,23 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="lg-page-header">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Impostazioni &amp; Database</h1>
           <p className="hidden sm:block text-sm text-zinc-400">
             Personalizza obiettivi, tag portafoglio, categorie spese, metodo standard, PIN e backup
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleExportExcel}
-          className="lg-btn lg-btn-emerald px-4 py-2.5 text-sm"
-        >
-          <Download className="h-4 w-4" />
-          Esporta Backup Excel (.xlsx)
-        </button>
+        <div className="lg-header-actions">
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="lg-btn lg-btn-emerald h-9 px-3.5 text-xs sm:text-sm"
+          >
+            <Download className="h-4 w-4" />
+            Esporta Backup (.xlsx)
+          </button>
+        </div>
       </div>
 
       {/* Goal + Change PIN + Payment Methods */}
@@ -218,21 +313,21 @@ export function SettingsPage() {
             <h2 className="text-sm font-semibold text-white">Obiettivi (€)</h2>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1.5">Patrimonio Netto</label>
+                <label className="block text-[11px] text-zinc-400 mb-1.5">Patrimonio Netto</label>
                 <input
                   type="number"
                   value={goalInput}
                   onChange={(e) => setGoalInput(e.target.value)}
-                  className="lg-input w-full h-10 px-3 text-sm font-mono"
+                  className="lg-input w-full h-10 px-3 text-sm lg-num"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1.5">Fondo Casa</label>
+                <label className="block text-[11px] text-zinc-400 mb-1.5">Fondo Casa</label>
                 <input
                   type="number"
                   value={houseGoalInput}
                   onChange={(e) => setHouseGoalInput(e.target.value)}
-                  className="lg-input w-full h-10 px-3 text-sm font-mono"
+                  className="lg-input w-full h-10 px-3 text-sm lg-num"
                 />
               </div>
             </div>
@@ -251,12 +346,12 @@ export function SettingsPage() {
         >
           <div className="space-y-3">
             <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-              <KeyRound className="h-4 w-4 text-indigo-400" />
+              <KeyRound className="h-4 w-4 text-zinc-300" />
               Cambia Codice PIN (6 cifre)
             </h2>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1.5">PIN attuale</label>
+                <label className="block text-[11px] text-zinc-400 mb-1.5">PIN attuale</label>
                 <input
                   type="password"
                   maxLength={6}
@@ -265,11 +360,11 @@ export function SettingsPage() {
                   placeholder="••••••"
                   value={currentPin}
                   onChange={(e) => setCurrentPin(e.target.value)}
-                  className="lg-input w-full h-10 px-3 text-sm font-mono"
+                  className="lg-input w-full h-10 px-3 text-sm lg-num"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1.5">Nuovo PIN</label>
+                <label className="block text-[11px] text-zinc-400 mb-1.5">Nuovo PIN</label>
                 <input
                   type="password"
                   maxLength={6}
@@ -278,7 +373,7 @@ export function SettingsPage() {
                   placeholder="••••••"
                   value={newPin}
                   onChange={(e) => setNewPin(e.target.value)}
-                  className="lg-input w-full h-10 px-3 text-sm font-mono"
+                  className="lg-input w-full h-10 px-3 text-sm lg-num"
                 />
               </div>
             </div>
@@ -286,8 +381,8 @@ export function SettingsPage() {
               <div
                 className={`text-xs rounded-xl px-3 py-2 ${
                   pinMsg.type === 'ok'
-                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                    : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                    ? 'bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30'
+                    : 'bg-[#FF453A]/15 text-[#FF453A] border border-[#FF453A]/30'
                 }`}
               >
                 {pinMsg.text}
@@ -306,7 +401,7 @@ export function SettingsPage() {
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">Metodi di Pagamento</h2>
-              <span className="text-[11px] text-slate-400">Tocca per predefinito</span>
+              <span className="text-[11px] text-zinc-400">Tocca per predefinito</span>
             </div>
             <div className="flex flex-wrap gap-2">
               {paymentMethods.map((pm) => (
@@ -345,7 +440,7 @@ export function SettingsPage() {
       <div className="lg-card p-5 space-y-4">
         <div>
           <h2 className="text-sm font-semibold text-white">Tag Obiettivo per Asset &amp; Conti</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-zinc-400 mt-0.5">
             Personalizza i bucket del portafoglio (es. Pensione, Trading, Emergenza) selezionabili su ogni asset o conto
           </p>
         </div>
@@ -380,7 +475,7 @@ export function SettingsPage() {
               placeholder="Target € (opzionale)"
               value={newGoalTarget}
               onChange={(e) => setNewGoalTarget(e.target.value)}
-              className="lg-input w-full h-10 px-3 text-sm font-mono"
+              className="lg-input w-full h-10 px-3 text-sm lg-num"
             />
           </div>
           <div className="sm:col-span-3">
@@ -403,7 +498,7 @@ export function SettingsPage() {
               <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
               <span className="font-semibold text-white">{g.label}</span>
               {g.target_eur && (
-                <span className="text-slate-400 font-mono text-[11px]">
+                <span className="text-zinc-400 lg-num text-[11px]">
                   • {Number(g.target_eur).toLocaleString('it-IT')} €
                 </span>
               )}
@@ -411,7 +506,7 @@ export function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => handleDeleteAssetGoal(g.id, g.slug)}
-                  className="text-slate-500 hover:text-rose-400 cursor-pointer ml-1"
+                  className="text-zinc-500 hover:text-[#FF453A] cursor-pointer ml-1"
                   title="Elimina tag"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -427,8 +522,8 @@ export function SettingsPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-white">Categorie &amp; Sottocategorie Spese</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Gestisci le categorie principali e le rispettive sottocategorie dei menu a tendina
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Rinomina o elimina categorie: eliminando una categoria le relative spese passano a &ldquo;{DEFAULT_UNCATEGORIZED_NAME}&rdquo;
             </p>
           </div>
           <form onSubmit={handleAddCategory} className="flex items-center gap-2.5">
@@ -463,20 +558,96 @@ export function SettingsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {categories.map((cat) => {
             const subs = subcategories.filter((s) => s.category_id === cat.id);
+            const isDefaultFallback =
+              cat.name.trim().toLowerCase() === DEFAULT_UNCATEGORIZED_NAME.toLowerCase();
+            const isEditing = editingCat?.id === cat.id;
+
             return (
               <div
                 key={cat.id}
                 className="lg-card-nested p-4 space-y-3"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-semibold text-white text-sm">
-                    <span
-                      className="h-3 w-3 rounded-full"
-                      style={{ backgroundColor: cat.color }}
+                {isEditing && editingCat ? (
+                  <form onSubmit={handleSaveCategoryEdit} className="flex items-center gap-2">
+                    <label
+                      className="lg-color-dot !w-7 !h-7"
+                      style={{ backgroundColor: editingCat.color }}
+                      title="Cambia colore"
+                    >
+                      <input
+                        type="color"
+                        value={editingCat.color}
+                        onChange={(e) =>
+                          setEditingCat((prev) => (prev ? { ...prev, color: e.target.value } : prev))
+                        }
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      value={editingCat.name}
+                      onChange={(e) =>
+                        setEditingCat((prev) => (prev ? { ...prev, name: e.target.value } : prev))
+                      }
+                      className="lg-input flex-1 min-w-0 h-8 px-2.5 text-xs font-medium"
                     />
-                    <span>{cat.name}</span>
+                    <button
+                      type="submit"
+                      title="Salva nome"
+                      className="p-1.5 rounded-lg bg-white/10 text-[#30D158] hover:bg-white/15 cursor-pointer shrink-0"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingCat(null)}
+                      title="Annulla"
+                      className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 cursor-pointer shrink-0"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-white text-sm min-w-0">
+                      <span
+                        className="h-3 w-3 rounded-full shrink-0"
+                        style={{ backgroundColor: cat.color }}
+                      />
+                      <span className="truncate">{cat.name}</span>
+                      {isDefaultFallback && (
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-white/[0.07] text-zinc-400 shrink-0">
+                          Default
+                        </span>
+                      )}
+                    </div>
+                    {!isDefaultFallback && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingCat({ id: cat.id, name: cat.name, color: cat.color })
+                          }
+                          title="Rinomina / modifica categoria"
+                          className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 cursor-pointer transition"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingCatId === cat.id}
+                          onClick={() => handleDeleteCategory(cat)}
+                          title="Elimina categoria"
+                          className="p-1.5 rounded-lg text-zinc-400 hover:text-[#FF453A] hover:bg-white/5 cursor-pointer transition disabled:opacity-40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
-                </div>
+                )}
+
                 <div className="flex flex-wrap gap-1.5">
                   {subs.map((sub) => (
                     <span
@@ -486,11 +657,9 @@ export function SettingsPage() {
                       {sub.name}
                       <button
                         type="button"
-                        onClick={async () => {
-                          await supabase.from('subcategories').delete().eq('id', sub.id);
-                          await reloadAll();
-                        }}
-                        className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                        onClick={() => handleDeleteSubcategory(sub.id)}
+                        title="Elimina sottocategoria"
+                        className="text-zinc-500 hover:text-[#FF453A] cursor-pointer"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>

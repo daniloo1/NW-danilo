@@ -79,14 +79,14 @@ export function IncomePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="lg-page-header">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Stipendi &amp; Entrate Extra</h1>
           <p className="hidden sm:block text-sm text-zinc-400">
             Modifica direttamente gli importi mensili di stipendio netto e bonus/rimborsi
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="lg-header-actions">
           <LiquidSelect
             value={String(selectedYear)}
             onChange={(val) => setSelectedYear(Number(val))}
@@ -99,9 +99,9 @@ export function IncomePage() {
             type="button"
             onClick={handleSaveAll}
             disabled={saving || Object.keys(edits).length === 0}
-            className="lg-btn lg-btn-primary px-4 py-2 text-sm"
+            className="lg-btn lg-btn-primary h-9 px-3.5 text-xs sm:text-sm"
           >
-            <Save className="h-4 w-4" />
+            <Save className="h-3.5 w-3.5" />
             Salva Modifiche
           </button>
         </div>
@@ -122,8 +122,8 @@ export function IncomePage() {
           <div className="mt-1">
             <EurAmount
               value={stats.extSum}
-              className="text-xl font-bold text-[#0A84FF]"
-              decimalClassName="text-[0.68em] text-[#0A84FF]/70 font-medium"
+              className="text-xl font-bold text-zinc-200"
+              decimalClassName="text-[0.68em] text-zinc-400 font-medium"
             />
           </div>
         </div>
@@ -143,20 +143,20 @@ export function IncomePage() {
       </div>
 
       <div className="lg-card p-5 overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="lg-table text-sm">
           <thead>
-            <tr className="border-b border-white/[0.08] text-xs text-zinc-400">
+            <tr>
               <th className="pb-3">Mese</th>
               <th className="pb-3">Stipendio Netto (€)</th>
               <th className="pb-3">Entrate Extra (€)</th>
               <th className="pb-3 text-right">Totale Mese</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.06]">
+          <tbody>
             {MONTH_LABELS.map((lbl, idx) => {
               const m = idx + 1;
               return (
-                <tr key={lbl} className="hover:bg-white/[0.02]">
+                <tr key={lbl}>
                   <td className="py-2.5 font-medium text-white">
                     {lbl} {selectedYear}
                   </td>
@@ -177,7 +177,7 @@ export function IncomePage() {
                       placeholder="0.00"
                       value={getValue(selectedYear, m, 'extra')}
                       onChange={(e) => setValue(selectedYear, m, 'extra', e.target.value)}
-                      className="lg-input w-36 px-3 py-1.5 text-sm text-[#0A84FF] lg-num"
+                      className="lg-input w-36 px-3 py-1.5 text-sm text-zinc-200 lg-num"
                     />
                   </td>
                   <td className="py-2.5 text-right lg-num privacy-blur font-semibold text-[#30D158]">

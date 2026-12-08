@@ -106,7 +106,7 @@ export function ExpenseAnalysisPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className="lg-page-header">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">
             Analisi Spese Annuali &amp; Mensili
@@ -115,7 +115,7 @@ export function ExpenseAnalysisPage() {
             Matrice per Categoria/Sottocategoria, filtro per tag/note e drill-down dettagliato
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="lg-header-actions">
           <div className="relative flex-1 sm:flex-none min-w-[200px]">
             <Search className="h-3.5 w-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -227,9 +227,9 @@ export function ExpenseAnalysisPage() {
       {/* Expandable Matrix */}
       <div className="lg-card p-5 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="lg-table text-xs">
             <thead>
-              <tr className="border-b border-white/[0.08] text-zinc-400">
+              <tr>
                 <th className="pb-3 pr-4 font-semibold min-w-[190px]">Categoria / Sottocategoria</th>
                 {MONTH_LABELS.map((m) => (
                   <th key={m} className="pb-3 px-2 text-right font-medium whitespace-nowrap">
@@ -241,7 +241,7 @@ export function ExpenseAnalysisPage() {
                 <th className="pb-3 pl-3 text-right font-medium">%</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.05]">
+            <tbody>
               {matrix.rows.map((row) => {
                 const isOpen = Boolean(expanded[row.category.id]);
                 const pct = matrix.grandTotal > 0 ? (row.total / matrix.grandTotal) * 100 : 0;
@@ -273,7 +273,7 @@ export function ExpenseAnalysisPage() {
                           {val > 0 ? formatEur(val) : '—'}
                         </td>
                       ))}
-                      <td className="py-2.5 pl-3 text-right lg-num privacy-blur text-[#0A84FF] whitespace-nowrap">
+                      <td className="py-2.5 pl-3 text-right lg-num privacy-blur text-white whitespace-nowrap">
                         {formatEur(row.total)}
                       </td>
                       <td className="py-2.5 pl-3 text-right lg-num privacy-blur text-zinc-300 whitespace-nowrap">
@@ -382,7 +382,7 @@ export function ExpenseAnalysisPage() {
                   <button
                     type="button"
                     onClick={() => setDrillSubId('ALL')}
-                    className="text-[#0A84FF] hover:underline cursor-pointer"
+                    className="text-zinc-200 hover:underline cursor-pointer"
                   >
                     Tutte
                   </button>
@@ -402,7 +402,7 @@ export function ExpenseAnalysisPage() {
                       onClick={() => setDrillSubId(active ? 'ALL' : sid)}
                       className={`w-full text-left rounded-xl border p-2.5 transition cursor-pointer ${
                         active
-                          ? 'bg-[#0A84FF]/15 border-[#0A84FF]/40'
+                          ? 'bg-white/[0.1] border-white/30'
                           : 'bg-white/[0.03] border-white/[0.06] hover:border-white/15'
                       }`}
                     >

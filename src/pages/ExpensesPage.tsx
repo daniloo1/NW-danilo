@@ -24,7 +24,6 @@ export function ExpensesPage() {
     userId,
     categories,
     subcategories,
-    paymentMethods,
     defaultPaymentMethodId,
     expenses,
     recurringExpenses,
@@ -38,7 +37,6 @@ export function ExpensesPage() {
   const [expDate, setExpDate] = useState(todayStr);
   const [expCatId, setExpCatId] = useState('');
   const [expSubId, setExpSubId] = useState('');
-  const [expPmId, setExpPmId] = useState('');
   const [expAmount, setExpAmount] = useState('');
   const [expNotes, setExpNotes] = useState('');
   const [savingExp, setSavingExp] = useState(false);
@@ -51,7 +49,7 @@ export function ExpensesPage() {
   const [filterMonth, setFilterMonth] = useState<string>('ALL');
   const [filterCat, setFilterCat] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'date' | 'category' | 'subcategory' | 'method' | 'notes' | 'amount'>('date');
+  const [sortBy, setSortBy] = useState<'date' | 'category' | 'subcategory' | 'notes' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   const toggleSort = (col: typeof sortBy) => {
@@ -66,7 +64,6 @@ export function ExpensesPage() {
   // Recurring Form State
   const [recCatId, setRecCatId] = useState('');
   const [recSubId, setRecSubId] = useState('');
-  const [recPmId, setRecPmId] = useState('');
   const [recAmount, setRecAmount] = useState('');
   const [recDay, setRecDay] = useState('1');
   const [recStart, setRecStart] = useState(todayStr);
@@ -75,7 +72,7 @@ export function ExpensesPage() {
   const [savingRec, setSavingRec] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
-  // Initialize default category & payment method
+  // Initialize default category
   useEffect(() => {
     if (!expCatId && categories.length > 0) {
       setExpCatId(categories[0].id);
@@ -84,11 +81,6 @@ export function ExpensesPage() {
       setRecCatId(categories[0].id);
     }
   }, [categories, expCatId, recCatId]);
-
-  useEffect(() => {
-    if (!expPmId && defaultPaymentMethodId) setExpPmId(defaultPaymentMethodId);
-    if (!recPmId && defaultPaymentMethodId) setRecPmId(defaultPaymentMethodId);
-  }, [defaultPaymentMethodId, expPmId, recPmId]);
 
   const activeSubcategories = useMemo(
     () => subcategories.filter((s) => s.category_id === expCatId && s.is_active),
@@ -123,7 +115,6 @@ export function ExpensesPage() {
 
   const catMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const subMap = useMemo(() => new Map(subcategories.map((s) => [s.id, s])), [subcategories]);
-  const pmMap = useMemo(() => new Map(paymentMethods.map((p) => [p.id, p])), [paymentMethods]);
 
   const filteredExpenses = useMemo(() => {
     const filtered = expenses.filter((e) => {
@@ -155,11 +146,6 @@ export function ExpensesPage() {
           b.subcategory_id ? subMap.get(b.subcategory_id)?.name ?? '' : '',
           'it',
         );
-      } else if (sortBy === 'method') {
-        cmp = (a.payment_method_id ? pmMap.get(a.payment_method_id)?.name ?? '' : '').localeCompare(
-          b.payment_method_id ? pmMap.get(b.payment_method_id)?.name ?? '' : '',
-          'it',
-        );
       } else if (sortBy === 'notes') {
         cmp = (a.notes ?? '').localeCompare(b.notes ?? '', 'it');
       } else if (sortBy === 'amount') {
@@ -168,7 +154,7 @@ export function ExpensesPage() {
       if (cmp !== 0) return cmp * dir;
       return b.expense_date.localeCompare(a.expense_date);
     });
-  }, [expenses, filterYear, filterMonth, filterCat, searchQuery, catMap, subMap, pmMap, sortBy, sortDir]);
+  }, [expenses, filterYear, filterMonth, filterCat, searchQuery, catMap, subMap, sortBy, sortDir]);
 
   const filteredTotal = useMemo(
     () => filteredExpenses.reduce((acc, e) => acc + Number(e.amount), 0),
@@ -185,7 +171,7 @@ export function ExpensesPage() {
         expense_date: expDate,
         category_id: expCatId,
         subcategory_id: expSubId || null,
-        payment_method_id: expPmId || defaultPaymentMethodId,
+        payment_method_id: defaultPaymentMethodId,
         amount: parseFloat(expAmount.replace(',', '.')),
         notes: expNotes.trim() || null,
       });
@@ -213,7 +199,7 @@ export function ExpensesPage() {
         expense_date: editingExp.expense_date,
         category_id: editingExp.category_id,
         subcategory_id: editingExp.subcategory_id,
-        payment_method_id: editingExp.payment_method_id,
+        payment_method_id: editingExp.payment_method_id ?? defaultPaymentMethodId,
         amount: Number(editingExp.amount),
         notes: editingExp.notes,
       })
@@ -233,7 +219,7 @@ export function ExpensesPage() {
         user_id: userId,
         category_id: recCatId,
         subcategory_id: recSubId || null,
-        payment_method_id: recPmId || defaultPaymentMethodId,
+        payment_method_id: defaultPaymentMethodId,
         amount: parseFloat(recAmount.replace(',', '.')),
         notes: recNotes.trim() || null,
         day_of_month: Math.min(31, Math.max(1, Number(recDay))),
@@ -281,7 +267,7 @@ export function ExpensesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="lg-page-header">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Gestione Spese</h1>
           <p className="hidden sm:block text-sm text-zinc-400">
@@ -315,12 +301,12 @@ export function ExpensesPage() {
             className="lg-card p-5 space-y-4"
           >
             <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Plus className="h-4 w-4 text-indigo-400" />
+              <Plus className="h-4 w-4 text-zinc-300" />
               Nuova Spesa
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Data</label>
+                <label className="block text-xs text-zinc-400 mb-1">Data</label>
                 <input
                   type="date"
                   required
@@ -330,7 +316,7 @@ export function ExpensesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Categoria</label>
+                <label className="block text-xs text-zinc-400 mb-1">Categoria</label>
                 <LiquidSelect
                   value={expCatId}
                   onChange={setExpCatId}
@@ -341,7 +327,7 @@ export function ExpensesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Sottocategoria</label>
+                <label className="block text-xs text-zinc-400 mb-1">Sottocategoria</label>
                 <LiquidSelect
                   value={expSubId}
                   onChange={setExpSubId}
@@ -352,7 +338,7 @@ export function ExpensesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Importo (€)</label>
+                <label className="block text-xs text-zinc-400 mb-1">Importo (€)</label>
                 <input
                   type="number"
                   step="0.01"
@@ -361,22 +347,11 @@ export function ExpensesPage() {
                   placeholder="0.00"
                   value={expAmount}
                   onChange={(e) => setExpAmount(e.target.value)}
-                  className="lg-input w-full px-3 py-2 text-sm font-mono"
+                  className="lg-input w-full px-3 py-2 text-sm lg-num"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Metodo</label>
-                <LiquidSelect
-                  value={expPmId}
-                  onChange={setExpPmId}
-                  size="sm"
-                  options={paymentMethods
-                    .filter((p) => p.is_active)
-                    .map((p) => ({ value: p.id, label: p.name }))}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Note</label>
+                <label className="block text-xs text-zinc-400 mb-1">Note</label>
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -402,7 +377,7 @@ export function ExpensesPage() {
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative">
-                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                  <Search className="h-4 w-4 text-zinc-400 absolute left-3 top-2.5 pointer-events-none" />
                   <input
                     type="text"
                     placeholder="Cerca note o categoria..."
@@ -461,7 +436,7 @@ export function ExpensesPage() {
                 </span>
                 <span className="text-zinc-400">
                   Totale filtrato:{' '}
-                  <strong className="text-[#0A84FF] lg-num privacy-blur">{formatEur(filteredTotal)}</strong>
+                  <strong className="text-white lg-num privacy-blur">{formatEur(filteredTotal)}</strong>
                 </span>
               </div>
             </div>
@@ -469,7 +444,7 @@ export function ExpensesPage() {
             {/* Mobile Apple Wallet Card View + Sort Bar */}
             <div className="md:hidden space-y-2.5">
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                <span className="text-[11px] text-slate-400 shrink-0 mr-1">Ordina:</span>
+                <span className="text-[11px] text-zinc-400 shrink-0 mr-1">Ordina:</span>
                 {[
                   { id: 'date', label: 'Data' },
                   { id: 'amount', label: 'Importo' },
@@ -495,7 +470,6 @@ export function ExpensesPage() {
               {filteredExpenses.map((e) => {
                 const cat = catMap.get(e.category_id);
                 const sub = e.subcategory_id ? subMap.get(e.subcategory_id) : null;
-                const pm = e.payment_method_id ? pmMap.get(e.payment_method_id) : null;
                 return (
                   <div
                     key={e.id}
@@ -504,7 +478,7 @@ export function ExpensesPage() {
                     <div className="flex items-start gap-2.5 min-w-0">
                       <span
                         className="mt-1 h-3 w-3 rounded-full shrink-0"
-                        style={{ backgroundColor: cat?.color ?? '#6366f1' }}
+                        style={{ backgroundColor: cat?.color ?? '#71717a' }}
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -512,17 +486,16 @@ export function ExpensesPage() {
                             {cat?.name ?? '—'}
                           </span>
                           {sub && (
-                            <span className="text-xs text-slate-300">• {sub.name}</span>
+                            <span className="text-xs text-zinc-300">• {sub.name}</span>
                           )}
                         </div>
                         {e.notes && (
-                          <div className="text-xs text-slate-400 truncate mt-0.5">{e.notes}</div>
+                          <div className="text-xs text-zinc-400 truncate mt-0.5">{e.notes}</div>
                         )}
-                        <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap">
-                          <span className="font-mono">{e.expense_date}</span>
-                          {pm && <span>• {pm.name}</span>}
+                        <div className="text-[11px] text-zinc-500 mt-1 flex items-center gap-1.5 flex-wrap">
+                          <span className="lg-num">{e.expense_date}</span>
                           {e.recurring_expense_id && (
-                            <span className="inline-flex items-center rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] text-indigo-300">
+                            <span className="inline-flex items-center rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] text-zinc-300">
                               <Repeat className="h-2.5 w-2.5 mr-0.5" />
                               Ricorrente
                             </span>
@@ -537,14 +510,14 @@ export function ExpensesPage() {
                       <button
                         type="button"
                         onClick={() => setEditingExp(e)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 cursor-pointer"
+                        className="p-1.5 rounded-lg text-zinc-400 hover:text-white cursor-pointer"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteExpense(e.id)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 cursor-pointer"
+                        className="p-1.5 rounded-lg text-zinc-400 hover:text-[#FF453A] cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -555,14 +528,13 @@ export function ExpensesPage() {
             </div>
 
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="lg-table text-sm">
                 <thead>
-                  <tr className="border-b border-slate-800 text-xs text-slate-400">
+                  <tr>
                     {[
                       { id: 'date', label: 'Data', right: false },
                       { id: 'category', label: 'Categoria', right: false },
                       { id: 'subcategory', label: 'Sottocategoria', right: false },
-                      { id: 'method', label: 'Metodo', right: false },
                       { id: 'notes', label: 'Note', right: false },
                       { id: 'amount', label: 'Importo', right: true },
                     ].map((col) => {
@@ -573,7 +545,7 @@ export function ExpensesPage() {
                             type="button"
                             onClick={() => toggleSort(col.id as typeof sortBy)}
                             className={`inline-flex items-center gap-1 hover:text-white transition cursor-pointer ${
-                              active ? 'text-indigo-300 font-semibold' : ''
+                              active ? 'text-white font-semibold' : ''
                             }`}
                           >
                             <span>{col.label}</span>
@@ -593,39 +565,37 @@ export function ExpensesPage() {
                     <th className="pb-2.5 font-medium text-right">Azioni</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60">
+                <tbody>
                   {filteredExpenses.map((e) => {
                     const cat = catMap.get(e.category_id);
                     const sub = e.subcategory_id ? subMap.get(e.subcategory_id) : null;
-                    const pm = e.payment_method_id ? pmMap.get(e.payment_method_id) : null;
                     return (
-                      <tr key={e.id} className="hover:bg-slate-800/30">
-                        <td className="py-2.5 pr-3 font-mono text-xs text-slate-300">
+                      <tr key={e.id}>
+                        <td className="py-2.5 pr-3 lg-num text-xs text-zinc-300">
                           {e.expense_date}
                         </td>
                         <td className="py-2.5 pr-3">
                           <span
                             className="inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-xs font-medium"
                             style={{
-                              backgroundColor: `${cat?.color ?? '#6366f1'}20`,
-                              color: '#f8fafc',
+                              backgroundColor: `${cat?.color ?? '#71717a'}22`,
+                              color: '#f4f4f5',
                             }}
                           >
                             <span
                               className="h-2 w-2 rounded-full"
-                              style={{ backgroundColor: cat?.color ?? '#6366f1' }}
+                              style={{ backgroundColor: cat?.color ?? '#71717a' }}
                             />
                             {cat?.name ?? '—'}
                           </span>
                         </td>
-                        <td className="py-2.5 pr-3 text-slate-300 text-xs">{sub?.name ?? '—'}</td>
-                        <td className="py-2.5 pr-3 text-slate-400 text-xs">{pm?.name ?? '—'}</td>
-                        <td className="py-2.5 pr-3 text-slate-300 text-xs">
+                        <td className="py-2.5 pr-3 text-zinc-300 text-xs">{sub?.name ?? '—'}</td>
+                        <td className="py-2.5 pr-3 text-zinc-300 text-xs">
                           <div className="flex items-center gap-1.5">
                             {e.recurring_expense_id && (
                               <span
                                 title="Generata automaticamente da regola ricorrente"
-                                className="inline-flex items-center rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] text-indigo-300"
+                                className="inline-flex items-center rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] text-zinc-300"
                               >
                                 <Repeat className="h-2.5 w-2.5 mr-1" />
                                 Ricorrente
@@ -642,14 +612,14 @@ export function ExpensesPage() {
                             <button
                               type="button"
                               onClick={() => setEditingExp(e)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-slate-800 cursor-pointer"
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteExpense(e.id)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 cursor-pointer"
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-[#FF453A] hover:bg-white/[0.06] cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -673,17 +643,17 @@ export function ExpensesPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-indigo-400" />
+                  <Calendar className="h-4 w-4 text-zinc-300" />
                   Nuova Spesa Mensile Ricorrente
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-zinc-400 mt-0.5">
                   Verrà registrata automaticamente al raggiungimento del giorno impostato fino all&apos;eventuale data di termine.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={syncRecurringNow}
-                className="lg-btn lg-btn-secondary px-3 py-1.5 text-xs"
+                className="lg-btn lg-btn-secondary h-8 px-3 text-xs shrink-0"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Controlla &amp; Genera Scadute
@@ -691,14 +661,14 @@ export function ExpensesPage() {
             </div>
 
             {syncMsg && (
-              <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-3 py-2 text-xs text-emerald-300">
+              <div className="rounded-xl bg-[#30D158]/15 border border-[#30D158]/30 px-3 py-2 text-xs text-[#30D158]">
                 {syncMsg}
               </div>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Categoria</label>
+                <label className="block text-xs text-zinc-400 mb-1">Categoria</label>
                 <LiquidSelect
                   value={recCatId}
                   onChange={setRecCatId}
@@ -707,7 +677,7 @@ export function ExpensesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Sottocategoria</label>
+                <label className="block text-xs text-zinc-400 mb-1">Sottocategoria</label>
                 <LiquidSelect
                   value={recSubId}
                   onChange={setRecSubId}
@@ -718,7 +688,7 @@ export function ExpensesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Importo Mensile (€)</label>
+                <label className="block text-xs text-zinc-400 mb-1">Importo Mensile (€)</label>
                 <input
                   type="number"
                   step="0.01"
@@ -727,20 +697,11 @@ export function ExpensesPage() {
                   placeholder="Es. 259.00"
                   value={recAmount}
                   onChange={(e) => setRecAmount(e.target.value)}
-                  className="lg-input w-full px-3 py-2 text-sm font-mono"
+                  className="lg-input w-full px-3 py-2 text-sm lg-num"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Metodo di pagamento</label>
-                <LiquidSelect
-                  value={recPmId}
-                  onChange={setRecPmId}
-                  size="sm"
-                  options={paymentMethods.map((p) => ({ value: p.id, label: p.name }))}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Giorno del mese (1–31)</label>
+                <label className="block text-xs text-zinc-400 mb-1">Giorno del mese (1–31)</label>
                 <input
                   type="number"
                   min="1"
@@ -748,11 +709,11 @@ export function ExpensesPage() {
                   required
                   value={recDay}
                   onChange={(e) => setRecDay(e.target.value)}
-                  className="lg-input w-full px-3 py-2 text-sm font-mono"
+                  className="lg-input w-full px-3 py-2 text-sm lg-num"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Data Inizio</label>
+                <label className="block text-xs text-zinc-400 mb-1">Data Inizio</label>
                 <input
                   type="date"
                   required
@@ -762,7 +723,7 @@ export function ExpensesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">
+                <label className="block text-xs text-zinc-400 mb-1">
                   Data Termine (opzionale)
                 </label>
                 <input
@@ -772,8 +733,8 @@ export function ExpensesPage() {
                   className="lg-input w-full px-3 py-2 text-sm"
                 />
               </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Descrizione / Note</label>
+              <div className="sm:col-span-2">
+                <label className="block text-xs text-zinc-400 mb-1">Descrizione / Note</label>
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -795,17 +756,17 @@ export function ExpensesPage() {
           </form>
 
           {/* List of Recurring Rules */}
-          <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+          <div className="lg-card p-5">
             <h3 className="text-sm font-semibold text-white mb-4">Spese Ricorrenti Configurate</h3>
             {recurringExpenses.length === 0 ? (
-              <div className="text-sm text-slate-400 py-8 text-center">
+              <div className="text-sm text-zinc-400 py-8 text-center">
                 Nessuna spesa ricorrente configurata. Aggiungine una qui sopra (es. Rata auto, iCloud, SIM).
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="lg-table text-sm">
                   <thead>
-                    <tr className="border-b border-slate-800 text-xs text-slate-400">
+                    <tr>
                       <th className="pb-2.5">Stato</th>
                       <th className="pb-2.5">Categoria / Sottocategoria</th>
                       <th className="pb-2.5">Descrizione</th>
@@ -816,18 +777,18 @@ export function ExpensesPage() {
                       <th className="pb-2.5 text-right">Azioni</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60">
+                  <tbody>
                     {recurringExpenses.map((rec) => {
                       const cat = catMap.get(rec.category_id);
                       const sub = rec.subcategory_id ? subMap.get(rec.subcategory_id) : null;
                       return (
-                        <tr key={rec.id} className="hover:bg-slate-800/30">
+                        <tr key={rec.id}>
                           <td className="py-3">
                             <span
                               className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
                                 rec.is_active
-                                  ? 'bg-emerald-500/15 text-emerald-300'
-                                  : 'bg-slate-700 text-slate-300'
+                                  ? 'bg-[#30D158]/15 text-[#30D158]'
+                                  : 'bg-white/[0.07] text-zinc-400'
                               }`}
                             >
                               {rec.is_active ? 'Attiva' : 'Conclusa / Pausa'}
@@ -835,14 +796,14 @@ export function ExpensesPage() {
                           </td>
                           <td className="py-3">
                             <div className="font-medium text-white">{cat?.name}</div>
-                            <div className="text-xs text-slate-400">{sub?.name ?? '—'}</div>
+                            <div className="text-xs text-zinc-400">{sub?.name ?? '—'}</div>
                           </td>
-                          <td className="py-3 text-slate-300 text-xs">{rec.notes ?? '—'}</td>
-                          <td className="py-3 font-mono text-xs text-slate-200">
+                          <td className="py-3 text-zinc-300 text-xs">{rec.notes ?? '—'}</td>
+                          <td className="py-3 lg-num text-xs text-zinc-200">
                             Ogni {rec.day_of_month} del mese
                           </td>
-                          <td className="py-3 font-mono text-xs text-slate-400">{rec.start_date}</td>
-                          <td className="py-3 font-mono text-xs text-slate-400">
+                          <td className="py-3 lg-num text-xs text-zinc-400">{rec.start_date}</td>
+                          <td className="py-3 lg-num text-xs text-zinc-400">
                             {rec.end_date ?? 'Senza scadenza'}
                           </td>
                           <td className="py-3 text-right lg-num privacy-blur font-semibold text-white">
@@ -854,7 +815,7 @@ export function ExpensesPage() {
                                 type="button"
                                 onClick={() => toggleRecurring(rec)}
                                 title={rec.is_active ? 'Metti in pausa' : 'Riattiva'}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800 cursor-pointer"
+                                className="p-1.5 rounded-lg text-zinc-400 hover:text-amber-300 hover:bg-white/[0.06] cursor-pointer"
                               >
                                 {rec.is_active ? (
                                   <PauseCircle className="h-4 w-4" />
@@ -865,7 +826,7 @@ export function ExpensesPage() {
                               <button
                                 type="button"
                                 onClick={() => deleteRecurring(rec.id)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 cursor-pointer"
+                                className="p-1.5 rounded-lg text-zinc-400 hover:text-[#FF453A] hover:bg-white/[0.06] cursor-pointer"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
@@ -932,17 +893,6 @@ export function ExpensesPage() {
                   options={subcategories
                     .filter((s) => s.category_id === editingExp.category_id)
                     .map((s) => ({ value: s.id, label: s.name }))}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Metodo</label>
-                <LiquidSelect
-                  value={editingExp.payment_method_id ?? ''}
-                  onChange={(val) =>
-                    setEditingExp({ ...editingExp, payment_method_id: val || null })
-                  }
-                  size="md"
-                  options={paymentMethods.map((p) => ({ value: p.id, label: p.name }))}
                 />
               </div>
               <div>

@@ -31,7 +31,7 @@ function AppRoutes() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
+      <div className="min-h-screen bg-[var(--lg-bg-canvas)] flex items-center justify-center text-zinc-400 text-sm">
         Caricamento patrimonio...
       </div>
     );
@@ -45,7 +45,7 @@ function AppRoutes() {
     <Layout>
       <Suspense
         fallback={
-          <div className="py-16 text-center text-sm text-slate-400">
+          <div className="py-16 text-center text-sm text-zinc-400">
             Caricamento sezione...
           </div>
         }

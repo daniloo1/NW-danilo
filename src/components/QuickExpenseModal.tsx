@@ -15,7 +15,6 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
     userId,
     categories,
     subcategories,
-    paymentMethods,
     defaultPaymentMethodId,
     reloadAll,
   } = useFinance();
@@ -23,7 +22,6 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
   const [amount, setAmount] = useState('');
   const [catId, setCatId] = useState('');
   const [subId, setSubId] = useState('');
-  const [pmId, setPmId] = useState('');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -32,8 +30,7 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
     if (!open) return;
     setDate(new Date().toISOString().slice(0, 10));
     if (!catId && categories.length > 0) setCatId(categories[0].id);
-    if (!pmId && defaultPaymentMethodId) setPmId(defaultPaymentMethodId);
-  }, [open, categories, catId, defaultPaymentMethodId, pmId]);
+  }, [open, categories, catId]);
 
   const activeSubs = useMemo(
     () => subcategories.filter((s) => s.category_id === catId && s.is_active),
@@ -63,7 +60,7 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
         expense_date: date,
         category_id: catId,
         subcategory_id: subId || null,
-        payment_method_id: pmId || defaultPaymentMethodId,
+        payment_method_id: defaultPaymentMethodId,
         amount: parsed,
         notes: notes.trim() || null,
       });
@@ -91,13 +88,13 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
       >
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
-            <Receipt className="h-4 w-4 text-indigo-400" />
+            <Receipt className="h-4 w-4 text-zinc-300" />
             Inserimento Spesa Rapido
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+            className="lg-modal-close"
           >
             <X className="h-4 w-4" />
           </button>
@@ -105,7 +102,7 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
 
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2 sm:col-span-1">
-            <label className="block text-xs text-slate-400 mb-1">Importo (€)</label>
+            <label className="block text-xs text-zinc-400 mb-1">Importo (€)</label>
             <input
               type="number"
               inputMode="decimal"
@@ -115,24 +112,24 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
               placeholder="0.00"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="w-full rounded-xl bg-slate-950 border border-indigo-500/40 px-3 py-2.5 text-lg font-bold text-white font-mono focus:outline-none focus:border-indigo-400"
+              className="lg-input w-full px-3 py-2.5 text-lg font-bold lg-num"
             />
           </div>
           <div className="col-span-2 sm:col-span-1">
-            <label className="block text-xs text-slate-400 mb-1">Data</label>
+            <label className="block text-xs text-zinc-400 mb-1">Data</label>
             <input
               type="date"
               required
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm text-white"
+              className="lg-input w-full px-3 py-2.5 text-sm"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Categoria</label>
+            <label className="block text-xs text-zinc-400 mb-1">Categoria</label>
             <LiquidSelect
               value={catId}
               onChange={setCatId}
@@ -141,7 +138,7 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Sottocategoria</label>
+            <label className="block text-xs text-zinc-400 mb-1">Sottocategoria</label>
             <LiquidSelect
               value={subId}
               onChange={setSubId}
@@ -153,26 +150,15 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Metodo</label>
-            <LiquidSelect
-              value={pmId}
-              onChange={setPmId}
-              size="md"
-              options={paymentMethods.map((pm) => ({ value: pm.id, label: pm.name }))}
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Nota / Tag</label>
-            <input
-              type="text"
-              placeholder="Es. Esselunga, Benzina..."
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="lg-input w-full px-3 py-2.5 text-sm"
-            />
-          </div>
+        <div>
+          <label className="block text-xs text-zinc-400 mb-1">Nota / Tag</label>
+          <input
+            type="text"
+            placeholder="Es. Esselunga, Benzina..."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="lg-input w-full px-3 py-2.5 text-sm"
+          />
         </div>
 
         <button

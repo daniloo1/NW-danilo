@@ -389,16 +389,16 @@ export function DashboardPage() {
 
       {/* End-of-Month 1-Click Snapshot Reminder */}
       {snapToast && (
-        <div className="rounded-2xl bg-emerald-500/15 border border-emerald-500/35 px-4 py-3 text-xs sm:text-sm text-emerald-200 flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+        <div className="rounded-2xl bg-[#30D158]/15 border border-[#30D158]/35 px-4 py-3 text-xs sm:text-sm text-[#30D158] flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 text-[#30D158] shrink-0" />
           <span>{snapToast}</span>
         </div>
       )}
 
       {reminderTargetMonth && (
-        <div className="lg-card !border-indigo-500/35 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="lg-card !border-white/20 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-indigo-500/20 border border-indigo-500/35 flex items-center justify-center text-indigo-300 shrink-0">
+            <div className="h-9 w-9 rounded-xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-white shrink-0">
               <Camera className="h-4 w-4" />
             </div>
             <div>
@@ -406,7 +406,7 @@ export function DashboardPage() {
                 Promemoria Snapshot —{' '}
                 <span className="capitalize">{formatMonthYearLabel(reminderTargetMonth)}</span>
               </div>
-              <div className="text-xs text-slate-400">
+              <div className="text-xs text-zinc-400">
                 Aggiorna i prezzi live e congela il Patrimonio Netto di fine mese in un click
               </div>
             </div>
@@ -416,7 +416,7 @@ export function DashboardPage() {
               type="button"
               disabled={savingOneClickSnap}
               onClick={() => handleOneClickSnapshot(reminderTargetMonth)}
-              className="lg-btn lg-btn-primary px-3.5 py-2 text-xs"
+              className="lg-btn lg-btn-primary h-9 px-3.5 text-xs"
             >
               <Camera className="h-3.5 w-3.5" />
               {savingOneClickSnap ? 'Salvataggio...' : 'Aggiorna Prezzi & Salva'}
@@ -424,7 +424,7 @@ export function DashboardPage() {
             <button
               type="button"
               onClick={() => setDismissSnapReminder(true)}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/5 cursor-pointer"
+              className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/5 cursor-pointer"
               title="Nascondi"
             >
               <X className="h-4 w-4" />
@@ -439,7 +439,7 @@ export function DashboardPage() {
           <div>
             <div className="flex items-center justify-between text-zinc-400 text-xs font-medium">
               <span>Patrimonio Netto</span>
-              <Target className="h-4 w-4 text-[#0A84FF]" />
+              <Target className="h-4 w-4 text-zinc-300" />
             </div>
             <div className="mt-2 flex items-end justify-between gap-2">
               <div className="text-2xl font-bold text-white">
@@ -452,9 +452,9 @@ export function DashboardPage() {
                       <Area
                         type="monotone"
                         dataKey="nw"
-                        stroke="#0A84FF"
+                        stroke="#e4e4e7"
                         strokeWidth={1.75}
-                        fill="rgba(10, 132, 255, 0.14)"
+                        fill="rgba(228, 228, 231, 0.12)"
                         isAnimationActive={false}
                       />
                     </AreaChart>
@@ -468,9 +468,9 @@ export function DashboardPage() {
               <span>{(goalPct * 100).toFixed(1)}% obiettivo</span>
               <span className="privacy-blur">{formatEur(nwGoal, 0)}</span>
             </div>
-            <div className="h-1 w-full rounded-full bg-white/[0.07] overflow-hidden">
+            <div className="h-1 w-full rounded-full bg-white/[0.08] overflow-hidden">
               <div
-                className="h-full bg-[#0A84FF] rounded-full transition-all"
+                className="h-full bg-zinc-200 rounded-full transition-all"
                 style={{ width: `${Math.min(100, goalPct * 100)}%` }}
               />
             </div>
@@ -641,8 +641,8 @@ export function DashboardPage() {
               <AreaChart data={nwTrendData} margin={{ top: 8, right: 20, left: 0, bottom: 4 }}>
                 <defs>
                   <linearGradient id="nwGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0A84FF" stopOpacity={0.28} />
-                    <stop offset="95%" stopColor="#0A84FF" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#e4e4e7" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="#e4e4e7" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
@@ -670,7 +670,7 @@ export function DashboardPage() {
                   type="monotone"
                   dataKey="nw"
                   name="Patrimonio Netto"
-                  stroke="#0A84FF"
+                  stroke="#e4e4e7"
                   strokeWidth={2.25}
                   fill="url(#nwGrad)"
                 />
@@ -803,7 +803,7 @@ export function DashboardPage() {
               </button>
             </div>
           </div>
-          <p className="text-[11px] text-slate-400 mb-3">
+          <p className="text-[11px] text-zinc-400 mb-3">
             Tocca una categoria per vedere il dettaglio sottocategorie
           </p>
           <div className="space-y-2.5">
@@ -815,12 +815,12 @@ export function DashboardPage() {
                   setDrillCategory(category);
                   setDrillSubId('ALL');
                 }}
-                className="w-full text-left space-y-1 rounded-xl p-1.5 -mx-1.5 hover:bg-slate-800/60 transition cursor-pointer group"
+                className="w-full text-left space-y-1 rounded-xl p-1.5 -mx-1.5 hover:bg-white/[0.05] transition cursor-pointer group"
               >
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-slate-200 flex items-center gap-1.5">
+                  <span className="font-medium text-zinc-200 flex items-center gap-1.5">
                     {category.name}
-                    <ChevronRight className="h-3 w-3 text-slate-500 group-hover:text-indigo-400 transition" />
+                    <ChevronRight className="h-3 w-3 text-zinc-500 group-hover:text-white transition" />
                   </span>
                   <div className="flex items-center gap-2 lg-num">
                     <span className="text-zinc-500 text-[11px] privacy-blur">
@@ -921,9 +921,9 @@ export function DashboardPage() {
           </div>
 
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="lg-table text-xs">
               <thead>
-                <tr className="border-b border-white/10 text-zinc-400">
+                <tr>
                   <th className="pb-2.5 font-medium">Asset</th>
                   <th className="pb-2.5 font-medium text-right">Valore</th>
                   <th className="pb-2.5 font-medium text-right">Costo</th>
@@ -933,12 +933,12 @@ export function DashboardPage() {
                   <th className="pb-2.5 font-medium text-right">Prezzo</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.05]">
+              <tbody>
                 {displayedPositions.map((pos) => {
                   const gSlug = pos.asset.goal_tag ?? pos.asset.bucket ?? 'long_term';
                   const gInfo = goalMap.get(gSlug);
                   return (
-                  <tr key={pos.asset.id} className="hover:bg-white/[0.02]">
+                  <tr key={pos.asset.id}>
                     <td className="py-2.5 pr-3 font-medium text-zinc-100">
                       <div className="flex items-center gap-2">
                         <button
@@ -1042,7 +1042,7 @@ export function DashboardPage() {
                 />
                 <Bar dataKey="totalIncome" name="Entrate" fill="#30D158" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="expenses" name="Spese" fill="#FF453A" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="invested" name="Investito" fill="#0A84FF" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="invested" name="Investito" fill="#d4d4d8" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -1051,7 +1051,7 @@ export function DashboardPage() {
         <div className="lg-card p-5 space-y-3">
           <h2 className="text-sm font-semibold text-white">Focus Operativo</h2>
           <div className="lg-card-nested p-3.5 text-xs">
-            <div className="font-semibold text-sky-400 mb-1">Liquidità</div>
+            <div className="font-semibold text-zinc-200 mb-1">Liquidità</div>
             <div className="text-zinc-300">
               {liqRatio > 0.6
                 ? 'Liquidità molto alta (>60%): valuta se una parte può lavorare meglio.'
@@ -1075,7 +1075,7 @@ export function DashboardPage() {
             </div>
           </div>
           <div className="lg-card-nested p-3.5 text-xs">
-            <div className="font-semibold text-[#0A84FF] mb-1">PAC Programmato</div>
+            <div className="font-semibold text-white mb-1">PAC Programmato</div>
             <div className="text-zinc-300">
               Totale <span className="lg-num privacy-blur">{formatEur(totalPacMonthly, 0)}</span>/mese (Casa <span className="lg-num privacy-blur">{formatEur(housePacMonthly, 0)}</span> + Long <span className="lg-num privacy-blur">{formatEur(longTermPacMonthly, 0)}</span>) •{' '}
               <span className="lg-num">{avgSalary > 0 ? `${((totalPacMonthly / avgSalary) * 100).toFixed(1)}%` : '0%'}</span> stipendio
@@ -1127,7 +1127,7 @@ export function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => setDrillSubId('ALL')}
-                    className="text-[#0A84FF] hover:underline cursor-pointer"
+                    className="text-zinc-200 hover:underline cursor-pointer"
                   >
                     Mostra tutte
                   </button>
@@ -1144,7 +1144,7 @@ export function DashboardPage() {
                       onClick={() => setDrillSubId(active ? 'ALL' : sub.id)}
                       className={`w-full text-left rounded-xl border p-2.5 transition cursor-pointer ${
                         active
-                          ? 'bg-[#0A84FF]/15 border-[#0A84FF]/40'
+                          ? 'bg-white/[0.1] border-white/30'
                           : 'bg-white/[0.03] border-white/[0.06] hover:border-white/15'
                       }`}
                     >

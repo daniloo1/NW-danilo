@@ -75,7 +75,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen text-slate-100 flex flex-col md:flex-row">
+    <div className="min-h-screen text-zinc-100 flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
       <aside
         className={`hidden md:flex md:flex-col md:fixed md:inset-y-0 lg-sidebar border-r backdrop-blur-xl z-30 transition-all duration-200 ${
@@ -83,7 +83,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         }`}
       >
         <div
-          className={`border-b border-white/10 flex items-center ${
+          className={`border-b border-white/[0.08] flex items-center ${
             sidebarCollapsed ? 'flex-col gap-2.5 p-3' : 'justify-between p-4'
           }`}
         >
@@ -101,7 +101,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {!sidebarCollapsed && (
               <div className="min-w-0">
                 <div className="font-bold text-white leading-tight truncate">NW Danilo</div>
-                <div className="text-[11px] text-slate-400 truncate">Personal Finance Hub</div>
+                <div className="text-[11px] text-zinc-400 truncate">Personal Finance Hub</div>
               </div>
             )}
           </div>
@@ -109,7 +109,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={toggleSidebar}
             title={sidebarCollapsed ? 'Espandi menu' : 'Comprimi menu'}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen className="h-4 w-4" />
@@ -134,7 +134,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   } py-2.5 rounded-xl text-sm font-medium transition ${
                     isActive
                       ? 'lg-nav-active'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-white/5 border border-transparent'
+                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] border border-transparent'
                   }`
                 }
               >
@@ -247,7 +247,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   onClick={() => setMobileOpen(false)}
                   className={({ isActive }) =>
                     `flex items-center gap-3 px-4 py-3 rounded-xl text-base font-medium ${
-                      isActive ? 'lg-nav-active' : 'text-slate-300'
+                      isActive ? 'lg-nav-active' : 'text-zinc-300'
                     }`
                   }
                 >
@@ -305,7 +305,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           end
           className={({ isActive }) =>
             `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
-              isActive ? 'text-white' : 'text-slate-400'
+              isActive ? 'text-white' : 'text-zinc-500'
             }`
           }
         >
@@ -316,7 +316,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           to="/spese"
           className={({ isActive }) =>
             `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
-              isActive ? 'text-white' : 'text-slate-400'
+              isActive ? 'text-white' : 'text-zinc-500'
             }`
           }
         >
@@ -335,7 +335,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           to="/analisi"
           className={({ isActive }) =>
             `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
-              isActive ? 'text-indigo-400' : 'text-slate-400'
+              isActive ? 'text-white' : 'text-zinc-500'
             }`
           }
         >
@@ -346,7 +346,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           to="/portafoglio"
           className={({ isActive }) =>
             `flex flex-col items-center gap-0.5 px-2.5 py-1 text-[10px] font-medium ${
-              isActive ? 'text-indigo-400' : 'text-slate-400'
+              isActive ? 'text-white' : 'text-zinc-500'
             }`
           }
         >

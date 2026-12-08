@@ -129,7 +129,7 @@ export function PacSimulator() {
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <Calculator className="h-4 w-4 text-[#0A84FF]" />
+              <Calculator className="h-4 w-4 text-zinc-300" />
               Simulatore &ldquo;Cosa succede se...&rdquo; (PAC &amp; Tredicesima)
             </h2>
             <p className="text-xs text-zinc-400">
@@ -166,7 +166,7 @@ export function PacSimulator() {
                   preset === 'total' ? 'lg-segmented-btn-active' : ''
                 }`}
               >
-                <Layers className="h-3.5 w-3.5 text-[#0A84FF]" />
+                <Layers className="h-3.5 w-3.5 text-zinc-300" />
                 Patrimonio Totale
               </button>
             </div>
@@ -252,7 +252,7 @@ export function PacSimulator() {
                 setUserEdited(true);
                 setYears(Number(e.target.value));
               }}
-              className="w-full accent-[#0A84FF] mt-3 cursor-pointer"
+              className="w-full accent-zinc-200 mt-3 cursor-pointer"
             />
           </div>
           <div>
@@ -292,7 +292,7 @@ export function PacSimulator() {
           </div>
           <div className="lg-card-nested p-3.5">
             <div className="text-[11px] text-zinc-400">Raggiungimento Target</div>
-            <div className="text-lg font-bold text-[#0A84FF] lg-num mt-0.5">
+            <div className="text-lg font-bold text-white lg-num mt-0.5">
               {sim.monthsToTarget === null
                 ? `Oltre ${years} anni`
                 : sim.monthsToTarget === 0
@@ -338,7 +338,7 @@ export function PacSimulator() {
                 type="monotone"
                 dataKey="contributed"
                 name="Totale Versato"
-                stroke="#0A84FF"
+                stroke="#d4d4d8"
                 strokeWidth={2}
                 fill="transparent"
               />

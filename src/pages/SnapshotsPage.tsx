@@ -134,14 +134,14 @@ export function SnapshotsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="lg-page-header">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Storico Net Worth Mensile</h1>
           <p className="hidden sm:block text-sm text-zinc-400">
             Monitora l&apos;andamento mensile e annuale del tuo patrimonio netto
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="lg-header-actions">
           <LiquidSelect
             value={filterYear}
             onChange={setFilterYear}
@@ -156,15 +156,15 @@ export function SnapshotsPage() {
             type="month"
             value={targetMonth}
             onChange={(e) => setTargetMonth(e.target.value)}
-            className="lg-input px-3 py-2 text-sm"
+            className="lg-input h-9 px-3 text-xs sm:text-sm"
           />
           <button
             type="button"
             onClick={handleSaveSnapshot}
             disabled={saving}
-            className="lg-btn lg-btn-primary px-4 py-2 text-sm"
+            className="lg-btn lg-btn-primary h-9 px-3.5 text-xs sm:text-sm"
           >
-            <Camera className="h-4 w-4" />
+            <Camera className="h-3.5 w-3.5" />
             Salva Snapshot
           </button>
         </div>
@@ -182,8 +182,8 @@ export function SnapshotsPage() {
                 <AreaChart data={trendData} margin={{ top: 8, right: 24, left: 0, bottom: 4 }}>
                   <defs>
                     <linearGradient id="snapNwGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#0A84FF" stopOpacity={0.28} />
-                      <stop offset="95%" stopColor="#0A84FF" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#e4e4e7" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#e4e4e7" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
@@ -210,7 +210,7 @@ export function SnapshotsPage() {
                     type="monotone"
                     dataKey="nw"
                     name="Net Worth"
-                    stroke="#0A84FF"
+                    stroke="#e4e4e7"
                     strokeWidth={2.5}
                     fill="url(#snapNwGrad)"
                   />
@@ -313,7 +313,7 @@ export function SnapshotsPage() {
                       iconType="circle"
                       wrapperStyle={{ fontSize: '12px', paddingTop: '6px' }}
                     />
-                    <Bar dataKey="nw" name="Net Worth Fine Anno" fill="#0A84FF" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="nw" name="Net Worth Fine Anno" fill="#e4e4e7" radius={[6, 6, 0, 0]} />
                     <Bar dataKey="delta" name="Crescita nell'anno" fill="#30D158" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 )}
@@ -384,9 +384,9 @@ export function SnapshotsPage() {
 
       {/* Historical Table (Desktop) */}
       <div className="hidden md:block lg-card p-5 overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="lg-table text-sm">
           <thead>
-            <tr className="border-b border-white/[0.08] text-xs text-zinc-400">
+            <tr>
               <th className="pb-3">Mese</th>
               <th className="pb-3 text-right">Liquidità</th>
               <th className="pb-3 text-right">Investimenti</th>
@@ -395,13 +395,13 @@ export function SnapshotsPage() {
               <th className="pb-3 text-right">Azioni</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.06]">
+          <tbody>
             {filteredSnapshots.map((snap) => {
               const globalIdx = snapshots.findIndex((x) => x.id === snap.id);
               const prev = globalIdx > 0 ? snapshots[globalIdx - 1].total_nw_eur : null;
               const delta = prev !== null ? snap.total_nw_eur - prev : null;
               return (
-                <tr key={snap.id} className="hover:bg-white/[0.03]">
+                <tr key={snap.id}>
                   <td className="py-3 font-medium text-white capitalize">
                     {formatMonthYearLabel(snap.snapshot_month)}
                   </td>

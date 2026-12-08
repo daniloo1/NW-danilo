@@ -1,44 +1,63 @@
 /* ==========================================================================
-   NW Danilo — Apple Graphite Minimal (Opaque Liquid Glass) Design System
+   NW Danilo — Matte Obsidian & Smoked Titanium Design System
+   Single source of truth for canvas, cards, tables, buttons & controls
    ========================================================================== */
 
 :root {
   color-scheme: dark;
-  --lg-bg-canvas: #09090b;
-  --lg-bg-glow-1: rgba(255, 255, 255, 0.035);
-  --lg-bg-glow-2: rgba(10, 132, 255, 0.045);
 
-  --lg-surface-top: #17171b;
-  --lg-surface-bottom: #111114;
-  --lg-surface-nested: #0c0c0f;
-  --lg-sidebar-bg: rgba(13, 13, 16, 0.88);
+  /* True neutral dark canvas (zero blue/navy tint) */
+  --lg-bg-canvas: #0b0b0d;
+  --lg-bg-glow-1: rgba(255, 255, 255, 0.024);
+  --lg-bg-glow-2: rgba(212, 212, 216, 0.014);
 
-  --lg-control-top: #1d1d22;
-  --lg-control-bottom: #151519;
-  --lg-popover-top: #202026;
+  /* Elevated surfaces */
+  --lg-surface-top: #18181b;
+  --lg-surface-bottom: #121215;
+  --lg-surface-nested: #0f0f12;
+  --lg-sidebar-bg: rgba(13, 13, 16, 0.92);
+
+  /* Controls & popovers */
+  --lg-control-top: #202024;
+  --lg-control-bottom: #17171b;
+  --lg-popover-top: #1f1f24;
   --lg-popover-bottom: #151519;
 
+  /* Segmented bar */
   --lg-seg-top: #141418;
   --lg-seg-bottom: #0f0f12;
-  --lg-seg-active-top: #2e2e36;
+  --lg-seg-active-top: #2d2d34;
   --lg-seg-active-bottom: #232329;
 
+  /* Hairlines & specular highlights */
   --lg-border: rgba(255, 255, 255, 0.08);
   --lg-border-strong: rgba(255, 255, 255, 0.16);
-  --lg-highlight: rgba(255, 255, 255, 0.07);
+  --lg-divider: rgba(255, 255, 255, 0.06);
+  --lg-highlight: rgba(255, 255, 255, 0.065);
 
-  --lg-accent: #0a84ff;
-  --lg-accent-strong: #0070e0;
-  --lg-accent-soft: rgba(10, 132, 255, 0.15);
-  --lg-accent-border: rgba(10, 132, 255, 0.36);
-  --lg-accent-text: #60a5fa;
-  --lg-btn-primary-top: #1a8cff;
-  --lg-btn-primary-bottom: #0070e0;
-  --lg-btn-primary-text: #ffffff;
-  --lg-btn-primary-shadow: rgba(10, 132, 255, 0.36);
+  /* Typography */
+  --lg-text-primary: #f4f4f5;
+  --lg-text-secondary: #a1a1aa;
+  --lg-text-muted: #71717a;
+
+  /* Monochrome Platinum Primary Accent */
+  --lg-accent: #e4e4e7;
+  --lg-accent-strong: #ffffff;
+  --lg-accent-soft: rgba(255, 255, 255, 0.1);
+  --lg-accent-border: rgba(255, 255, 255, 0.2);
+  --lg-accent-text: #f4f4f5;
+
+  --lg-btn-primary-top: #f4f4f5;
+  --lg-btn-primary-bottom: #e4e4e7;
+  --lg-btn-primary-text: #09090b;
+  --lg-btn-primary-shadow: rgba(255, 255, 255, 0.14);
+
+  /* Semantic financial colors */
+  --lg-positive: #30d158;
+  --lg-negative: #ff453a;
 
   --lg-radius-card: 1.25rem;
-  --lg-radius-control: 0.875rem;
+  --lg-radius-control: 0.75rem;
 }
 
 @keyframes lgPopIn {
@@ -104,14 +123,14 @@ html[data-privacy="true"] .privacy-blur {
   letter-spacing: -0.015em;
 }
 
-/* Primary opaque Apple Liquid Glass card */
+/* Primary elevated surface */
 .lg-card {
   background: linear-gradient(180deg, var(--lg-surface-top) 0%, var(--lg-surface-bottom) 100%);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-card);
   box-shadow:
     inset 0 1px 0 var(--lg-highlight),
-    0 18px 40px -22px rgba(0, 0, 0, 0.85);
+    0 18px 40px -24px rgba(0, 0, 0, 0.78);
 }
 
 /* Nested recessed card / row */
@@ -119,7 +138,7 @@ html[data-privacy="true"] .privacy-blur {
   background: var(--lg-surface-nested);
   border: 1px solid var(--lg-border);
   border-radius: 1rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 /* Modal / Popover opaque Liquid Glass surface */
@@ -131,6 +150,68 @@ html[data-privacy="true"] .privacy-blur {
     0 24px 50px -12px rgba(0, 0, 0, 0.88);
 }
 
+/* Unified Page Header & Action Toolbar */
+.lg-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+@media (min-width: 640px) {
+  .lg-page-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.lg-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Unified Tables (driven strictly by CSS tokens) */
+.lg-table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+
+.lg-table thead tr {
+  border-bottom: 1px solid var(--lg-border);
+  font-size: 0.75rem;
+  color: var(--lg-text-secondary);
+}
+
+.lg-table tbody tr {
+  border-bottom: 1px solid var(--lg-divider);
+  transition: background-color 140ms ease;
+}
+
+.lg-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.lg-table tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.lg-modal-close {
+  padding: 0.375rem;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--lg-text-secondary);
+  transition: background-color 140ms ease, color 140ms ease;
+  cursor: pointer;
+}
+
+.lg-modal-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
 /* Sidebar & Mobile Bars */
 .lg-sidebar {
   background: var(--lg-sidebar-bg);
@@ -138,8 +219,8 @@ html[data-privacy="true"] .privacy-blur {
 }
 
 .lg-nav-active {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: #ffffff;
 }
 
@@ -157,7 +238,7 @@ html[data-privacy="true"] .privacy-blur {
   background: linear-gradient(180deg, var(--lg-seg-top) 0%, var(--lg-seg-bottom) 100%);
   border: 1px solid var(--lg-border);
   box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.55),
+    inset 0 1px 2px rgba(0, 0, 0, 0.5),
     inset 0 -1px 0 rgba(255, 255, 255, 0.03),
     0 8px 20px -12px rgba(0, 0, 0, 0.65);
 }
@@ -176,7 +257,7 @@ html[data-privacy="true"] .privacy-blur {
   border-radius: 9999px;
   font-size: 0.75rem;
   font-weight: 500;
-  color: #a1a1aa;
+  color: var(--lg-text-secondary);
   border: 1px solid transparent;
   transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
@@ -190,7 +271,7 @@ html[data-privacy="true"] .privacy-blur {
 }
 
 .lg-segmented-btn:hover {
-  color: #f4f4f5;
+  color: var(--lg-text-primary);
   background: rgba(255, 255, 255, 0.05);
 }
 
@@ -200,7 +281,7 @@ html[data-privacy="true"] .privacy-blur {
   font-weight: 600;
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
     0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
@@ -214,10 +295,10 @@ html[data-privacy="true"] .privacy-blur {
   background: linear-gradient(180deg, var(--lg-control-top) 0%, var(--lg-control-bottom) 100%);
   border: 1px solid var(--lg-border);
   border-radius: var(--lg-radius-control);
-  color: #f4f4f5;
+  color: var(--lg-text-primary);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 2px 6px rgba(0, 0, 0, 0.28);
+    inset 0 1px 0 rgba(255, 255, 255, 0.055),
+    0 2px 6px rgba(0, 0, 0, 0.25);
   transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
@@ -230,7 +311,7 @@ html[data-privacy="true"] .privacy-blur {
 .lg-select:focus,
 .lg-select[data-open="true"] {
   outline: none;
-  border-color: var(--lg-accent);
+  border-color: var(--lg-border-strong);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 0 0 3px var(--lg-accent-soft);
@@ -255,6 +336,7 @@ input[type="number"] {
   gap: 0.4rem;
   border-radius: var(--lg-radius-control);
   font-weight: 600;
+  white-space: nowrap;
   transition: all 160ms cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
 }
@@ -271,40 +353,50 @@ input[type="number"] {
 .lg-btn-primary {
   background: linear-gradient(180deg, var(--lg-btn-primary-top) 0%, var(--lg-btn-primary-bottom) 100%);
   color: var(--lg-btn-primary-text);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 8px 20px -8px var(--lg-btn-primary-shadow);
+    inset 0 1px 0 #ffffff,
+    0 6px 18px -6px var(--lg-btn-primary-shadow);
 }
 
 .lg-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.07);
+  filter: brightness(0.94);
 }
 
 .lg-btn-secondary {
   background: linear-gradient(180deg, var(--lg-control-top) 0%, var(--lg-control-bottom) 100%);
-  color: #e4e4e7;
-  border: 1px solid var(--lg-border);
+  color: var(--lg-text-primary);
+  border: 1px solid var(--lg-border-strong);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
     0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
 .lg-btn-secondary:hover:not(:disabled) {
-  border-color: var(--lg-border-strong);
+  border-color: rgba(255, 255, 255, 0.26);
   color: #ffffff;
-  filter: brightness(1.1);
+  filter: brightness(1.08);
 }
 
 .lg-btn-emerald {
-  background: linear-gradient(180deg, rgba(48, 209, 88, 0.18) 0%, rgba(48, 209, 88, 0.11) 100%);
-  color: #6ee7b7;
+  background: linear-gradient(180deg, rgba(48, 209, 88, 0.16) 0%, rgba(48, 209, 88, 0.09) 100%);
+  color: #4ade80;
   border: 1px solid rgba(48, 209, 88, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .lg-btn-emerald:hover:not(:disabled) {
-  background: linear-gradient(180deg, rgba(48, 209, 88, 0.26) 0%, rgba(48, 209, 88, 0.16) 100%);
+  background: linear-gradient(180deg, rgba(48, 209, 88, 0.24) 0%, rgba(48, 209, 88, 0.14) 100%);
+}
+
+.lg-btn-danger-soft {
+  background: rgba(255, 69, 58, 0.12);
+  color: #ff6961;
+  border: 1px solid rgba(255, 69, 58, 0.26);
+}
+
+.lg-btn-danger-soft:hover:not(:disabled) {
+  background: rgba(255, 69, 58, 0.22);
 }
 
 /* Selectable Apple-style option chips */
@@ -316,7 +408,7 @@ input[type="number"] {
   border-radius: 9999px;
   font-size: 0.75rem;
   font-weight: 500;
-  color: #a1a1aa;
+  color: var(--lg-text-secondary);
   background: linear-gradient(180deg, var(--lg-control-top) 0%, var(--lg-control-bottom) 100%);
   border: 1px solid var(--lg-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
@@ -335,7 +427,7 @@ input[type="number"] {
   background: linear-gradient(180deg, var(--lg-seg-active-top) 0%, var(--lg-seg-active-bottom) 100%);
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
     0 4px 12px -4px rgba(0, 0, 0, 0.55);
 }
 

@@ -61,7 +61,7 @@ export function LoginPage() {
               borderColor: 'var(--lg-accent-border)',
             }}
           >
-            <Lock className="h-5 w-5 text-[#0A84FF]" />
+            <Lock className="h-5 w-5 text-zinc-200" />
           </div>
           <h1 className="text-xl font-semibold tracking-tight text-white">NW Danilo</h1>
           <p className="text-xs text-zinc-400 mt-1">

@@ -40,6 +40,8 @@ export function PortfolioPage() {
   } = useFinance();
 
   const [tab, setTab] = useState<'active' | 'closed' | 'log' | 'liquidity' | 'simulator'>('active');
+  const [logFilterYear, setLogFilterYear] = useState<string>('ALL');
+  const [logFilterMonth, setLogFilterMonth] = useState<string>('ALL');
 
   // Add New Asset Modal
   const [showAddAsset, setShowAddAsset] = useState(false);
@@ -126,11 +128,44 @@ export function PortfolioPage() {
   );
   const bankGoalOptions = useMemo(
     () => [
-      { value: 'liquidity', label: 'Liquidità Operativa', color: '#6366f1' },
+      { value: 'liquidity', label: 'Liquidità Operativa', color: '#a1a1aa' },
       ...goalOptions,
     ],
     [goalOptions],
   );
+
+  const logYears = useMemo(
+    () =>
+      Array.from(new Set(assetTransactions.map((tx) => tx.tx_date.slice(0, 4))))
+        .filter(Boolean)
+        .sort()
+        .reverse(),
+    [assetTransactions],
+  );
+
+  const filteredLogTransactions = useMemo(
+    () =>
+      assetTransactions.filter((tx) => {
+        if (logFilterYear !== 'ALL' && !tx.tx_date.startsWith(`${logFilterYear}-`)) return false;
+        if (logFilterMonth !== 'ALL' && tx.tx_date.slice(5, 7) !== logFilterMonth) return false;
+        return true;
+      }),
+    [assetTransactions, logFilterYear, logFilterMonth],
+  );
+
+  const buyModalAssetOptions = useMemo(() => {
+    const owned = activePositions.map((p) => ({
+      value: p.asset.id,
+      label: p.asset.name,
+    }));
+    if (buyAssetId && !owned.some((o) => o.value === buyAssetId)) {
+      const target = assetMap.get(buyAssetId);
+      if (target) {
+        return [{ value: target.id, label: target.name }, ...owned];
+      }
+    }
+    return owned;
+  }, [activePositions, buyAssetId, assetMap]);
 
   const handleLookup = async () => {
     if (!newTicker.trim()) return;
@@ -397,29 +432,29 @@ export function PortfolioPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="lg-page-header">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Portafoglio &amp; PAC</h1>
           <p className="hidden sm:block text-sm text-zinc-400">
             Gestione scalabile degli asset: aggiungi nuovi strumenti, registra acquisti o vendi parzialmente/totalmente
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setShowAddAsset(true)}
-            className="lg-btn lg-btn-primary px-4 py-2 text-sm"
+            className="lg-btn lg-btn-primary h-9 px-3.5 text-xs sm:text-[13px]"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3.5 w-3.5" />
             Nuovo Asset
           </button>
           {activePositions.length > 0 && (
             <button
               type="button"
               onClick={() => openBuyModal(activePositions[0].asset.id)}
-              className="lg-btn px-4 py-2 text-sm bg-[#30D158]/15 hover:bg-[#30D158]/25 border border-[#30D158]/30 text-[#30D158]"
+              className="lg-btn lg-btn-secondary h-9 px-3.5 text-xs sm:text-[13px]"
             >
-              <ArrowUpCircle className="h-4 w-4" />
+              <ArrowUpCircle className="h-3.5 w-3.5 text-[#30D158]" />
               Registra Acquisto
             </button>
           )}
@@ -518,13 +553,13 @@ export function PortfolioPage() {
                           className={`h-4 w-4 ${
                             pos.asset.is_favorite
                               ? 'fill-amber-400 text-amber-400'
-                              : 'text-slate-600'
+                              : 'text-zinc-600'
                           }`}
                         />
                       </button>
                       <div className="min-w-0">
                         <div className="font-semibold text-white text-sm truncate">{pos.asset.name}</div>
-                        <div className="text-[11px] text-slate-400 font-mono">
+                        <div className="text-[11px] text-zinc-400 lg-num">
                           {pos.asset.ticker_yahoo} • {formatQty(pos.quantity)} quote
                         </div>
                       </div>
@@ -578,7 +613,7 @@ export function PortfolioPage() {
                     <button
                       type="button"
                       onClick={() => openSellModal(pos)}
-                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-rose-500/15 border border-rose-500/30 py-2 text-xs font-medium text-rose-300 cursor-pointer"
+                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-[#FF453A]/15 border border-[#FF453A]/30 py-2 text-xs font-medium text-[#FF453A] cursor-pointer"
                     >
                       <ArrowDownCircle className="h-3.5 w-3.5" />
                       Vendi
@@ -592,9 +627,9 @@ export function PortfolioPage() {
           {/* Desktop Table View */}
           <div className="hidden md:block lg-card p-5 overflow-visible">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
+              <table className="lg-table text-xs sm:text-sm">
                 <thead>
-                  <tr className="border-b border-slate-800 text-xs text-slate-400">
+                  <tr>
                     <th className="pb-3 pr-3 min-w-[190px]">Strumento</th>
                     <th className="pb-3 px-2.5 whitespace-nowrap">Obiettivo</th>
                     <th className="pb-3 px-2.5 whitespace-nowrap">Ticker</th>
@@ -607,11 +642,11 @@ export function PortfolioPage() {
                     <th className="pb-3 pl-2.5 text-right whitespace-nowrap">Azioni</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60">
+                <tbody>
                   {activePositions.map((pos) => {
                     const goalSlug = pos.asset.goal_tag ?? pos.asset.bucket ?? 'long_term';
                     return (
-                      <tr key={pos.asset.id} className="hover:bg-white/[0.03]">
+                      <tr key={pos.asset.id}>
                         <td className="py-3 pr-3">
                           <div className="flex items-center gap-2">
                             <button
@@ -630,13 +665,13 @@ export function PortfolioPage() {
                                 className={`h-4 w-4 ${
                                   pos.asset.is_favorite
                                     ? 'fill-amber-400 text-amber-400'
-                                    : 'text-slate-600 hover:text-amber-300'
+                                    : 'text-zinc-600 hover:text-amber-300'
                                 }`}
                               />
                             </button>
                             <div>
                               <div className="font-semibold text-white">{pos.asset.name}</div>
-                              <div className="text-[11px] text-slate-400">{pos.asset.asset_type}</div>
+                              <div className="text-[11px] text-zinc-400">{pos.asset.asset_type}</div>
                             </div>
                           </div>
                         </td>
@@ -649,7 +684,7 @@ export function PortfolioPage() {
                             className="w-36"
                           />
                         </td>
-                        <td className="py-3 px-2.5 font-mono text-xs text-indigo-300 whitespace-nowrap">
+                        <td className="py-3 px-2.5 font-mono text-xs text-zinc-400 whitespace-nowrap">
                           {pos.asset.ticker_yahoo}
                         </td>
                     <td className="py-3 px-2.5 text-right lg-num text-zinc-200 whitespace-nowrap">
@@ -714,26 +749,26 @@ export function PortfolioPage() {
       )}
 
       {tab === 'closed' && (
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+        <div className="lg-card p-5 overflow-x-auto">
           {closedPositions.length === 0 ? (
-            <div className="text-center py-10 text-sm text-slate-400">
+            <div className="text-center py-10 text-sm text-zinc-400">
               Nessuna posizione chiusa al momento. Quando vendi il 100% di un asset, apparirà qui con il totale del P&amp;L realizzato.
             </div>
           ) : (
-            <table className="w-full text-left text-sm">
+            <table className="lg-table text-sm">
               <thead>
-                <tr className="border-b border-slate-800 text-xs text-slate-400">
+                <tr>
                   <th className="pb-2.5">Strumento</th>
                   <th className="pb-2.5">Ticker</th>
                   <th className="pb-2.5 text-right">Plusvalenza / Minusvalenza Realizzata</th>
                   <th className="pb-2.5 text-right">Azioni</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody>
                 {closedPositions.map((pos) => (
                   <tr key={pos.asset.id}>
                     <td className="py-3 font-medium text-white">{pos.asset.name}</td>
-                    <td className="py-3 font-mono text-xs text-slate-400">{pos.asset.ticker_yahoo}</td>
+                    <td className="py-3 font-mono text-xs text-zinc-400">{pos.asset.ticker_yahoo}</td>
                     <td
                       className={`py-3 text-right lg-num privacy-blur font-semibold ${
                         pos.realizedPnlEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
@@ -746,7 +781,7 @@ export function PortfolioPage() {
                       <button
                         type="button"
                         onClick={() => openBuyModal(pos.asset.id)}
-                        className="rounded-lg bg-[#0A84FF]/15 border border-[#0A84FF]/30 px-3 py-1 text-xs font-medium text-[#0A84FF] cursor-pointer"
+                        className="lg-btn lg-btn-secondary h-8 px-3 text-xs"
                       >
                         Riacquista
                       </button>
@@ -761,105 +796,163 @@ export function PortfolioPage() {
 
       {tab === 'log' && (
         <div className="space-y-3">
-          {/* Mobile Apple Wallet Card View for Movimenti */}
-          <div className="grid grid-cols-1 gap-2.5 md:hidden">
-            {assetTransactions.map((tx) => (
-              <div
-                key={tx.id}
-                className="lg-card p-3.5 space-y-2"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span
-                        className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-                          tx.tx_type === 'BUY'
-                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                            : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
-                        }`}
-                      >
-                        {tx.tx_type}
-                      </span>
-                      <span className="font-semibold text-white text-sm truncate">
-                        {assetMap.get(tx.asset_id)?.name ?? '—'}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-1.5">
-                      <span className="font-mono">{tx.tx_date}</span>
-                      {tx.tag && (
-                        <>
-                          <span>•</span>
-                          <span className="text-slate-300">{tx.tag}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-2 shrink-0">
-                    <div className="text-right">
-                      <div className="lg-num privacy-blur font-bold text-white text-sm">
-                        {formatEur(tx.total_amount_eur)}
-                      </div>
-                      <div className="text-[10px] text-zinc-400 lg-num privacy-blur">
-                        {formatQty(tx.quantity)} × {formatEur(tx.unit_price_eur)}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTx(tx.id, tx.asset_id)}
-                      className="p-1.5 rounded-lg text-zinc-500 hover:text-[#FF453A] cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-                {tx.realized_pnl_eur !== null && (
-                  <div className="pt-1.5 border-t border-white/5 flex items-center justify-between text-[11px]">
-                    <span className="text-zinc-400">P&amp;L Realizzato</span>
-                    <span
-                      className={`lg-num privacy-blur font-semibold ${
-                        tx.realized_pnl_eur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
-                      }`}
-                    >
-                      {tx.realized_pnl_eur >= 0 ? '+' : ''}
-                      {formatEur(tx.realized_pnl_eur)}
-                    </span>
-                  </div>
-                )}
-              </div>
-            ))}
+          {/* Month / Year Filter Bar */}
+          <div className="lg-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <LiquidSelect
+                value={logFilterYear}
+                onChange={setLogFilterYear}
+                size="xs"
+                className="w-36"
+                options={[
+                  { value: 'ALL', label: 'Tutti gli anni' },
+                  ...logYears.map((y) => ({ value: y, label: y })),
+                ]}
+              />
+              <LiquidSelect
+                value={logFilterMonth}
+                onChange={setLogFilterMonth}
+                size="xs"
+                className="w-36"
+                options={[
+                  { value: 'ALL', label: 'Tutti i mesi' },
+                  { value: '01', label: 'Gennaio' },
+                  { value: '02', label: 'Febbraio' },
+                  { value: '03', label: 'Marzo' },
+                  { value: '04', label: 'Aprile' },
+                  { value: '05', label: 'Maggio' },
+                  { value: '06', label: 'Giugno' },
+                  { value: '07', label: 'Luglio' },
+                  { value: '08', label: 'Agosto' },
+                  { value: '09', label: 'Settembre' },
+                  { value: '10', label: 'Ottobre' },
+                  { value: '11', label: 'Novembre' },
+                  { value: '12', label: 'Dicembre' },
+                ]}
+              />
+              {(logFilterYear !== 'ALL' || logFilterMonth !== 'ALL') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogFilterYear('ALL');
+                    setLogFilterMonth('ALL');
+                  }}
+                  className="lg-chip-btn !py-1.5 !px-3"
+                >
+                  Ripristina
+                </button>
+              )}
+            </div>
+            <div className="text-xs text-zinc-400">
+              <strong className="text-white lg-num">{filteredLogTransactions.length}</strong> movimenti
+            </div>
           </div>
 
-          {/* Desktop Table View */}
-          <div className="hidden md:block lg-card p-5 overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-slate-800 text-xs text-slate-400">
-                  <th className="pb-2.5">Data</th>
-                  <th className="pb-2.5">Tipo</th>
-                  <th className="pb-2.5">Asset</th>
-                  <th className="pb-2.5">Tag</th>
-                  <th className="pb-2.5 text-right">Quantità</th>
-                  <th className="pb-2.5 text-right">Prezzo</th>
-                  <th className="pb-2.5 text-right">Totale</th>
-                  <th className="pb-2.5 text-right">P&amp;L Real.</th>
-                  <th className="pb-2.5 text-right">Elimina</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {assetTransactions.map((tx) => (
-                  <tr key={tx.id} className="hover:bg-white/[0.03]">
-                    <td className="py-2.5 font-mono text-xs text-slate-300">{tx.tx_date}</td>
-                    <td className="py-2.5">
-                      <span
-                        className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                          tx.tx_type === 'BUY'
-                            ? 'bg-emerald-500/15 text-emerald-300'
-                            : 'bg-rose-500/15 text-rose-300'
-                        }`}
-                      >
-                        {tx.tx_type}
-                      </span>
-                    </td>
+          {filteredLogTransactions.length === 0 ? (
+            <div className="lg-card p-10 text-center text-sm text-zinc-400">
+              Nessun movimento trovato per il periodo selezionato.
+            </div>
+          ) : (
+            <>
+              {/* Mobile Apple Wallet Card View for Movimenti */}
+              <div className="grid grid-cols-1 gap-2.5 md:hidden">
+                {filteredLogTransactions.map((tx) => (
+                  <div
+                    key={tx.id}
+                    className="lg-card p-3.5 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                              tx.tx_type === 'BUY'
+                                ? 'bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30'
+                                : 'bg-[#FF453A]/15 text-[#FF453A] border border-[#FF453A]/30'
+                            }`}
+                          >
+                            {tx.tx_type}
+                          </span>
+                          <span className="font-semibold text-white text-sm truncate">
+                            {assetMap.get(tx.asset_id)?.name ?? '—'}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-zinc-400 mt-1 flex items-center gap-1.5">
+                          <span className="lg-num">{tx.tx_date}</span>
+                          {tx.tag && (
+                            <>
+                              <span>•</span>
+                              <span className="text-zinc-300">{tx.tag}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-2 shrink-0">
+                        <div className="text-right">
+                          <div className="lg-num privacy-blur font-bold text-white text-sm">
+                            {formatEur(tx.total_amount_eur)}
+                          </div>
+                          <div className="text-[10px] text-zinc-400 lg-num privacy-blur">
+                            {formatQty(tx.quantity)} × {formatEur(tx.unit_price_eur)}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTx(tx.id, tx.asset_id)}
+                          className="p-1.5 rounded-lg text-zinc-500 hover:text-[#FF453A] cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    {tx.realized_pnl_eur !== null && (
+                      <div className="pt-1.5 border-t border-white/5 flex items-center justify-between text-[11px]">
+                        <span className="text-zinc-400">P&amp;L Realizzato</span>
+                        <span
+                          className={`lg-num privacy-blur font-semibold ${
+                            tx.realized_pnl_eur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+                          }`}
+                        >
+                          {tx.realized_pnl_eur >= 0 ? '+' : ''}
+                          {formatEur(tx.realized_pnl_eur)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block lg-card p-5 overflow-x-auto">
+                <table className="lg-table text-xs sm:text-sm">
+                  <thead>
+                    <tr>
+                      <th className="pb-2.5">Data</th>
+                      <th className="pb-2.5">Tipo</th>
+                      <th className="pb-2.5">Asset</th>
+                      <th className="pb-2.5">Tag</th>
+                      <th className="pb-2.5 text-right">Quantità</th>
+                      <th className="pb-2.5 text-right">Prezzo</th>
+                      <th className="pb-2.5 text-right">Totale</th>
+                      <th className="pb-2.5 text-right">P&amp;L Real.</th>
+                      <th className="pb-2.5 text-right">Elimina</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredLogTransactions.map((tx) => (
+                      <tr key={tx.id}>
+                        <td className="py-2.5 lg-num text-xs text-zinc-300">{tx.tx_date}</td>
+                        <td className="py-2.5">
+                          <span
+                            className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                              tx.tx_type === 'BUY'
+                                ? 'bg-[#30D158]/15 text-[#30D158]'
+                                : 'bg-[#FF453A]/15 text-[#FF453A]'
+                            }`}
+                          >
+                            {tx.tx_type}
+                          </span>
+                        </td>
                     <td className="py-2.5 font-medium text-white">
                       {assetMap.get(tx.asset_id)?.name ?? '—'}
                     </td>
@@ -893,9 +986,11 @@ export function PortfolioPage() {
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -905,10 +1000,10 @@ export function PortfolioPage() {
           <div className="lg-card p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                <Landmark className="h-4 w-4 text-[#0A84FF]" />
+                <Landmark className="h-4 w-4 text-zinc-300" />
                 Conti Bancari &amp; Liquidità (Manuale)
               </h2>
-              <span className="text-sm font-bold text-sky-400 lg-num privacy-blur">
+              <span className="text-sm font-bold text-white lg-num privacy-blur">
                 {formatEur(totalLiquidity)}
               </span>
             </div>
@@ -956,8 +1051,8 @@ export function PortfolioPage() {
                           onClick={() => handleSaveBank(bank.id)}
                           className={`lg-btn px-3 py-1.5 text-xs transition ${
                             isEditingThis
-                              ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold shadow-lg shadow-amber-500/25 border border-amber-300/40'
-                              : 'lg-btn-secondary text-sky-300'
+                              ? 'bg-amber-400 hover:bg-amber-300 text-zinc-950 font-semibold shadow-lg shadow-amber-500/20 border border-amber-300/40'
+                              : 'lg-btn-secondary'
                           }`}
                         >
                           {isDirty ? 'Salva modifica' : 'Salva saldo'}
@@ -976,7 +1071,7 @@ export function PortfolioPage() {
                             [bank.id]: { ...edit, balance: e.target.value },
                           }))
                         }
-                        className="lg-input px-3 py-1.5 text-sm font-mono"
+                        className="lg-input px-3 py-1.5 text-sm lg-num"
                       />
                       <input
                         type="text"
@@ -989,7 +1084,7 @@ export function PortfolioPage() {
                             [bank.id]: { ...edit, note: e.target.value },
                           }))
                         }
-                        className="lg-input px-3 py-1.5 text-xs text-slate-300"
+                        className="lg-input px-3 py-1.5 text-xs text-zinc-300"
                       />
                     </div>
                   </div>
@@ -997,7 +1092,7 @@ export function PortfolioPage() {
               })}
             </div>
 
-            <form onSubmit={handleAddBank} className="pt-2 border-t border-slate-800 flex flex-wrap gap-2">
+            <form onSubmit={handleAddBank} className="pt-2 border-t border-white/[0.08] flex flex-wrap gap-2">
               <input
                 type="text"
                 placeholder="Nuovo conto"
@@ -1033,7 +1128,7 @@ export function PortfolioPage() {
           <div className="lg-card p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">Piano PAC Mensile Programmato</h2>
-              <span className="text-sm font-bold text-[#0A84FF] lg-num privacy-blur">
+              <span className="text-sm font-bold text-white lg-num privacy-blur">
                 {formatEur(
                   pacPlans.filter((p) => p.is_active).reduce((a, p) => a + Number(p.monthly_amount_eur), 0),
                 )}
@@ -1051,7 +1146,7 @@ export function PortfolioPage() {
                     <form
                       key={plan.id}
                       onSubmit={handleUpdatePac}
-                      className="lg-card-nested p-3 grid grid-cols-12 gap-2 border border-indigo-500/40"
+                      className="lg-card-nested p-3 grid grid-cols-12 gap-2 border border-white/25"
                     >
                       <div className="col-span-12">
                         <LiquidSelect
@@ -1134,13 +1229,13 @@ export function PortfolioPage() {
                       <div className="font-semibold text-white truncate">
                         {assetMap.get(plan.asset_id)?.name ?? 'Asset'}
                       </div>
-                      <div className="text-slate-400">
+                      <div className="text-zinc-400">
                         Giorno {plan.execution_day} • {plan.broker_note ?? 'Mensile'} • ~
                         {estQuotes.toFixed(3)} quote
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="lg-num privacy-blur font-bold text-[#0A84FF]">
+                      <span className="lg-num privacy-blur font-bold text-white">
                         {formatEur(plan.monthly_amount_eur)}
                       </span>
                       <button
@@ -1155,7 +1250,7 @@ export function PortfolioPage() {
                           })
                         }
                         title="Modifica PAC"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-white/5 cursor-pointer"
+                        className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 cursor-pointer"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -1166,7 +1261,7 @@ export function PortfolioPage() {
                           await reloadAll();
                         }}
                         title="Elimina PAC"
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-white/5 cursor-pointer"
+                        className="p-1.5 rounded-lg text-zinc-500 hover:text-[#FF453A] hover:bg-white/5 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1176,7 +1271,7 @@ export function PortfolioPage() {
               })}
             </div>
 
-            <form onSubmit={handleAddPac} className="pt-2 border-t border-slate-800 flex flex-wrap gap-2">
+            <form onSubmit={handleAddPac} className="pt-2 border-t border-white/[0.08] flex flex-wrap gap-2">
               <LiquidSelect
                 value={pacAssetId}
                 onChange={setPacAssetId}
@@ -1365,10 +1460,7 @@ export function PortfolioPage() {
                   value={buyAssetId}
                   onChange={setBuyAssetId}
                   size="md"
-                  options={assets.map((a) => ({
-                    value: a.id,
-                    label: a.name,
-                  }))}
+                  options={buyModalAssetOptions}
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">

@@ -74,13 +74,13 @@ export function LiquidSelect({
               style={{ backgroundColor: selected.color }}
             />
           )}
-          <span className={selected ? 'text-white truncate' : 'text-slate-400 truncate'}>
+          <span className={selected ? 'text-white truncate' : 'text-zinc-400 truncate'}>
             {selected?.label ?? placeholder}
           </span>
         </span>
         <ChevronDown
-          className={`h-3.5 w-3.5 text-slate-400 shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180 text-indigo-300' : ''
+          className={`h-3.5 w-3.5 text-zinc-400 shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180 text-white' : ''
           }`}
         />
       </button>
@@ -92,7 +92,7 @@ export function LiquidSelect({
           }`}
         >
           {options.length === 0 && (
-            <div className="px-3 py-2 text-xs text-slate-400">Nessuna opzione</div>
+            <div className="px-3 py-2 text-xs text-zinc-400">Nessuna opzione</div>
           )}
           {options.map((opt) => {
             const isActive = opt.value === value;
@@ -119,7 +119,7 @@ export function LiquidSelect({
                   )}
                   <span className="truncate">{opt.label}</span>
                 </span>
-                {isActive && <Check className="h-3.5 w-3.5 text-indigo-300 shrink-0" />}
+                {isActive && <Check className="h-3.5 w-3.5 text-white shrink-0" />}
               </button>
             );
           })}
