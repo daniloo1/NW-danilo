@@ -41,6 +41,10 @@ export const MACRO_CATALOG = [
 
 export type MacroClassKey = (typeof MACRO_CATALOG)[number]['key'];
 
+export function getMacroClassColor(macroClass: string): string {
+  return MACRO_CATALOG.find((m) => m.key === macroClass)?.color ?? '#a1a1aa';
+}
+
 /** Converte eventuali vecchie chiavi salvate ("Obbligazioni & Monetario") nella nuova tassonomia. */
 export function migrateLegacyMacroTargets(
   raw: Record<string, number> | undefined | null,
@@ -573,30 +577,62 @@ export const JUSTETF_CATALOG: JustEtfRecommendation[] = [
     matchKeywords: ['GBSE', 'WISDOMTREE GOLD'],
   },
   {
-    isin: 'IE00B1FZS350',
-    ticker: 'IWDP / EPRA',
-    name: 'iShares Developed Markets Property Yield',
+    isin: 'LU1437018838',
+    ticker: 'EPRA / GREIT',
+    name: 'Amundi FTSE EPRA NAREIT Global UCITS ETF (Acc)',
     macroClass: 'Immobiliare (REIT)',
-    ter: '0,59%',
-    role: 'Immobiliare Globale (REIT)',
-    why: 'Permette di esporsi al mercato immobiliare globale senza comprare un secondo immobile fisico.',
-    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=IE00B1FZS350',
-    matchKeywords: ['IWDP', 'EPRA', 'REIT', 'PROPERTY'],
+    ter: '0,24%',
+    role: 'Immobiliare Globale Acc',
+    why: 'Replica fisica ad accumulazione sull’immobiliare quotato globale con TER molto competitivo (0,24%).',
+    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=LU1437018838',
+    matchKeywords: ['LU1437018838', 'AMUNDI FTSE EPRA', 'REIT', 'PROPERTY'],
     minHorizon: 7,
   },
   {
+    isin: 'IE00B1FZS350',
+    ticker: 'IWDP',
+    name: 'iShares Developed Markets Property Yield',
+    macroClass: 'Immobiliare (REIT)',
+    ter: '0,59%',
+    role: 'Immobiliare Globale (Dist)',
+    why: 'Storico ETF immobiliare globale a distribuzione (dividendi periodici da società REIT).',
+    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=IE00B1FZS350',
+    matchKeywords: ['IWDP', 'PROPERTY YIELD'],
+    minHorizon: 7,
+  },
+  {
+    isin: 'GB00BJYDH287',
+    ticker: 'BTCW / WBIT',
+    name: 'WisdomTree Physical Bitcoin ETP',
+    macroClass: 'Crypto',
+    ter: '0,25%',
+    role: 'Bitcoin Fisico Core',
+    why: 'Tra gli ETP europei su Bitcoin fisico più liquidi e trasparenti, negoziabile in Borsa con fiscalità da ETC/ETN.',
+    justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=GB00BJYDH287',
+    matchKeywords: ['BTCW', 'WBIT', 'WISDOMTREE PHYSICAL BITCOIN', 'BITCOIN', 'BTC'],
+    minHorizon: 8,
+  },
+  {
     isin: 'GB00BLD4ZL17',
-    ticker: 'BITC / BTC',
-    name: 'CoinShares Physical Bitcoin ETP (o BTC Spot)',
+    ticker: 'BITC',
+    name: 'CoinShares Physical Bitcoin ETP',
     macroClass: 'Crypto',
     ter: '0,25%',
     role: 'Satellite Crypto',
-    why: 'Esposizione regolamentata a Bitcoin per quote satellite contenute (2–5%).',
+    why: 'Esposizione regolamentata a Bitcoin fisico per quote satellite contenute (2–5%).',
     justEtfUrl: 'https://www.justetf.com/it/etf-profile.html?isin=GB00BLD4ZL17',
     matchKeywords: ['BITCOIN', 'BTC', 'BITC'],
     minHorizon: 8,
   },
 ];
+
+/** Restituisce i migliori ETF/ETP su JustETF per una specifica macro-classe (in ordine di rilevanza). */
+export function getTopEtfsForMacroClass(
+  macroClass: string,
+  limit = 3,
+): JustEtfRecommendation[] {
+  return JUSTETF_CATALOG.filter((etf) => etf.macroClass === macroClass).slice(0, limit);
+}
 
 export interface PersonalizedEtfItem extends JustEtfRecommendation {
   targetPct: number;

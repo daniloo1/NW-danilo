@@ -49,7 +49,9 @@ import {
   DEFAULT_INVESTOR_PROFILE,
   distributeMacroTargetsToAssets,
   estimateStrategyMetrics,
+  getMacroClassColor,
   getPersonalizedEtfRecommendations,
+  getTopEtfsForMacroClass,
   INVESTOR_ARCHETYPES,
   isCoreDiversifiedAsset,
   MACRO_CATALOG,
@@ -79,8 +81,6 @@ const DEFAULT_MACRO_TARGETS: Record<string, number> = {
   Crypto: 5,
   Liquidità: 0,
 };
-
-const ASSET_COLORS = ['#30D158', '#e4e4e7', '#60a5fa', '#f59e0b', '#a855f7', '#fb7185', '#2dd4bf'];
 
 const DIVERSIFIER_CHIPS: {
   id: DiversifierOption;
@@ -741,17 +741,18 @@ export function PortfolioAnalytics({
     return sums;
   }, [scopedPositions, includeLiquidity, scopedLiquidity]);
 
+  // Show ONLY macro-classes that are needed by the active strategy (target > 0),
+  // currently held (held > 0), or explicitly added by the user via "+ Aggiungi classe".
   const visibleMacros = useMemo(() => {
-    const coreAlways = new Set(['Azionario', 'Titoli di Stato & BTP', 'Monetario']);
-    if (includeLiquidity) coreAlways.add('Liquidità');
-    return MACRO_CATALOG.filter((m) => {
+    const filtered = MACRO_CATALOG.filter((m) => {
       if (m.key === 'Liquidità' && !includeLiquidity && (effectiveMacroTargets[m.key] ?? 0) <= 0) {
         return false;
       }
       const held = macroSums.get(m.key) ?? 0;
       const target = Number(effectiveMacroTargets[m.key] ?? 0);
-      return coreAlways.has(m.key) || held > 0 || target > 0 || extraVisibleMacros.includes(m.key);
+      return held > 0 || target > 0 || extraVisibleMacros.includes(m.key);
     });
+    return filtered.length > 0 ? filtered : [MACRO_CATALOG[0]];
   }, [includeLiquidity, macroSums, effectiveMacroTargets, extraVisibleMacros]);
 
   const hiddenMacros = useMemo(
@@ -775,13 +776,16 @@ export function PortfolioAnalytics({
       }));
     }
 
-    const heldAssetRows: RebalanceInputItem[] = scopedPositions.map((pos, idx) => ({
-      id: pos.asset.id,
-      label: pos.asset.name,
-      color: ASSET_COLORS[idx % ASSET_COLORS.length],
-      currentValueEur: pos.marketValueEur,
-      targetPct: Number(effectiveAssetTargets[pos.asset.id] ?? 0),
-    }));
+    const heldAssetRows: RebalanceInputItem[] = scopedPositions.map((pos) => {
+      const macroCls = mapAssetToMacroClass(pos.asset.asset_type, pos.asset.name);
+      return {
+        id: pos.asset.id,
+        label: pos.asset.name,
+        color: getMacroClassColor(macroCls),
+        currentValueEur: pos.marketValueEur,
+        targetPct: Number(effectiveAssetTargets[pos.asset.id] ?? 0),
+      };
+    });
 
     // Include missing macro-classes as actionable rows in Singoli Asset view when driven by profile/preset
     // so total = 100% and switching Prudente/Bilanciato/Dinamico always updates all percentages honestly!
@@ -880,6 +884,7 @@ export function PortfolioAnalytics({
     setRiskProfile(nextRisk);
     setAllocationSource('profile');
     setTargetDrafts({});
+    setExtraVisibleMacros([]);
   };
 
   const handleToggleDiversifier = (id: DiversifierOption) => {
@@ -920,6 +925,7 @@ export function PortfolioAnalytics({
     setActiveStrategyLabel(preset.name);
     setAllocationSource('preset');
     setTargetDrafts({});
+    setExtraVisibleMacros([]);
     setShowPresets(false);
     toast({
       message: `Preset "${preset.name}" applicato su Macro-Classi e Singoli Asset`,
@@ -1810,6 +1816,22 @@ export function PortfolioAnalytics({
                     const isUnderweight = row.driftPct < -0.5;
                     const isOverweight = row.driftPct > 0.5;
                     const isMissingVirtual = row.id.startsWith('missing:');
+                    const macroClassForRow =
+                      mode === 'macro'
+                        ? row.id
+                        : isMissingVirtual
+                        ? row.id.replace('missing:', '')
+                        : null;
+                    const isMissingCategory =
+                      isMissingVirtual ||
+                      (mode === 'macro' &&
+                        row.id !== 'Liquidità' &&
+                        row.currentValueEur <= 0.01 &&
+                        row.targetPct > 0);
+                    const categoryEtfs =
+                      macroClassForRow && macroClassForRow !== 'Liquidità'
+                        ? getTopEtfsForMacroClass(macroClassForRow, 3)
+                        : [];
                     const matchedPos =
                       mode === 'asset' && !isMissingVirtual ? posById.get(row.id) : undefined;
                     const estQuotes =
@@ -1824,7 +1846,7 @@ export function PortfolioAnalytics({
                       <div
                         key={row.id}
                         className={`lg-card-nested p-3 space-y-2 ${
-                          isMissingVirtual ? '!border-dashed !border-sky-500/35 bg-sky-500/[0.03]' : ''
+                          isMissingCategory ? '!border-dashed !border-sky-500/35 bg-sky-500/[0.03]' : ''
                         }`}
                       >
                         {/* Row 1: Asset / Macro Name + Badge + Euro Value */}
@@ -1835,7 +1857,9 @@ export function PortfolioAnalytics({
                               style={{ backgroundColor: row.color }}
                             />
                             <span className="font-semibold text-white text-xs sm:text-sm truncate">
-                              {row.label}
+                              {mode === 'macro' && isMissingCategory
+                                ? `${row.label} (da aggiungere)`
+                                : row.label}
                             </span>
                             {matchedPos && (
                               <span
@@ -1848,14 +1872,10 @@ export function PortfolioAnalytics({
                                 {isCoreDiversifiedAsset(matchedPos.asset) ? 'Core ETF' : 'Satellite'}
                               </span>
                             )}
-                            {isMissingVirtual && (
-                              <button
-                                type="button"
-                                onClick={() => setShowJustEtf(true)}
-                                className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 transition shrink-0 cursor-pointer"
-                              >
-                                Scegli ETF ↓
-                              </button>
+                            {isMissingCategory && (
+                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/25 shrink-0">
+                                Nuovo
+                              </span>
                             )}
                           </div>
                           <span className="text-[11px] text-zinc-400 lg-num privacy-blur shrink-0">
@@ -1898,7 +1918,9 @@ export function PortfolioAnalytics({
                                   value={inputVal}
                                   onChange={(e) => handleTargetInputChange(row.id, e.target.value)}
                                   onBlur={() => handleTargetInputBlur(row.id)}
-                                  className="lg-input w-16 h-7 px-2 text-xs text-right font-semibold lg-num"
+                                  className={`lg-input w-16 h-7 px-2 text-xs text-right font-semibold lg-num ${
+                                    isMissingCategory ? '!text-sky-300' : ''
+                                  }`}
                                 />
                                 <span className="text-[11px] text-zinc-400">%</span>
                               </>
@@ -1945,6 +1967,29 @@ export function PortfolioAnalytics({
                             ) : (
                               <span className="text-zinc-600">0 € (già a target)</span>
                             )}
+                          </div>
+                        )}
+
+                        {/* Direct Best JustETF Links for each Category */}
+                        {categoryEtfs.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-white/[0.06]">
+                            <span className="text-[10px] font-medium text-zinc-500">
+                              Migliori JustETF:
+                            </span>
+                            {categoryEtfs.map((etf) => (
+                              <a
+                                key={etf.isin}
+                                href={etf.justEtfUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={`${etf.name} (${etf.isin}) • TER ${etf.ter} — ${etf.why}`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/[0.04] hover:bg-sky-500/15 border border-white/[0.08] hover:border-sky-400/35 text-[10px] font-medium text-zinc-200 hover:text-sky-200 transition"
+                              >
+                                <span>{etf.ticker}</span>
+                                <span className="text-zinc-500 lg-num">{etf.ter}</span>
+                                <ExternalLink className="h-2.5 w-2.5 text-sky-400 shrink-0" />
+                              </a>
+                            ))}
                           </div>
                         )}
                       </div>
