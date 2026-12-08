@@ -11,8 +11,8 @@ export interface AssetGoal {
   sort_order: number;
 }
 
-export type AllocationScope = 'long_term' | 'investments' | 'total';
-export type InvestorObjective = 'house' | 'long_term' | 'hybrid';
+export type AllocationScope = 'long_term' | 'house' | 'total';
+export type InvestorObjective = string;
 export type RiskProfile = 'prudente' | 'bilanciato' | 'dinamico';
 
 export interface TargetAllocationConfig {
@@ -21,6 +21,7 @@ export interface TargetAllocationConfig {
   objective?: InvestorObjective;
   riskProfile?: RiskProfile;
   horizonYears?: number;
+  activeStrategyLabel?: string;
   macroTargets: Record<string, number>;
   assetTargets: Record<string, number>;
 }

@@ -3,9 +3,11 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis
 import {
   AlertTriangle,
   ArrowRight,
+  ArrowUp,
   BookOpen,
   Bot,
   Check,
+  ChevronDown,
   Compass,
   Copy,
   Info,
@@ -99,8 +101,10 @@ export function PortfolioAnalytics() {
     selectedYear,
     setSelectedYear,
     settings,
+    assetGoals,
     assets,
     activePositions,
+    housePositions,
     longTermPositions,
     assetPrices,
     assetTransactions,
@@ -109,17 +113,35 @@ export function PortfolioAnalytics() {
     totalNetWorth,
     totalInvestmentsValue,
     totalLiquidity,
+    houseBankTotal,
     houseFundTotal,
     reloadAll,
   } = useFinance();
   const { toast, confirmDialog } = useFeedback();
 
   const savedCfg = settings?.target_allocation_json;
+  const initialScope: AllocationScope =
+    savedCfg?.scope === 'house' || savedCfg?.scope === 'total' || savedCfg?.scope === 'long_term'
+      ? savedCfg.scope
+      : 'long_term';
+  const initialObjective: InvestorObjective =
+    !savedCfg?.objective || savedCfg.objective === 'hybrid' ? 'long_term' : savedCfg.objective;
+
   const [mode, setMode] = useState<'macro' | 'asset'>(savedCfg?.mode ?? 'macro');
-  const [scope, setScope] = useState<AllocationScope>(savedCfg?.scope ?? 'long_term');
-  const [objective, setObjective] = useState<InvestorObjective>(savedCfg?.objective ?? 'hybrid');
+  const [scope, setScope] = useState<AllocationScope>(initialScope);
+  const [objective, setObjective] = useState<InvestorObjective>(initialObjective);
   const [riskProfile, setRiskProfile] = useState<RiskProfile>(savedCfg?.riskProfile ?? 'bilanciato');
-  const [horizonYears, setHorizonYears] = useState<number>(savedCfg?.horizonYears ?? 10);
+  const [horizonInput, setHorizonInput] = useState<string>(String(savedCfg?.horizonYears ?? 10));
+  const horizonYears = useMemo(() => {
+    const parsed = parseInt(horizonInput, 10);
+    if (!Number.isFinite(parsed)) return 1;
+    return Math.max(1, Math.min(35, parsed));
+  }, [horizonInput]);
+  const [activeStrategyLabel, setActiveStrategyLabel] = useState<string>(
+    savedCfg?.activeStrategyLabel ?? '',
+  );
+  const [showPresets, setShowPresets] = useState(false);
+  const allocationCardRef = useRef<HTMLDivElement | null>(null);
 
   const [macroTargets, setMacroTargets] = useState<Record<string, number>>(() => ({
     ...DEFAULT_MACRO_TARGETS,
@@ -180,10 +202,33 @@ export function PortfolioAnalytics() {
     }
   }, [chatMessages, sendingChat]);
 
+  const objectiveOptions = useMemo(() => {
+    const opts = assetGoals.map((g) => ({
+      value: g.slug,
+      label: g.label,
+    }));
+    if (opts.length === 0) {
+      opts.push(
+        { value: 'long_term', label: 'Long-Term' },
+        { value: 'house', label: 'Fondo Casa' },
+      );
+    }
+    if (!opts.some((o) => o.value === 'total')) {
+      opts.push({ value: 'total', label: 'Totale (Patrimonio Completo)' });
+    }
+    return opts;
+  }, [assetGoals]);
+
+  const objectiveLabel = useMemo(
+    () => objectiveOptions.find((o) => o.value === objective)?.label ?? objective,
+    [objectiveOptions, objective],
+  );
+
   const scopedPositions = useMemo(() => {
     if (scope === 'long_term') return longTermPositions;
+    if (scope === 'house') return housePositions;
     return activePositions;
-  }, [scope, longTermPositions, activePositions]);
+  }, [scope, longTermPositions, housePositions, activePositions]);
 
   // Initialize default asset targets proportionally if empty
   useEffect(() => {
@@ -282,7 +327,9 @@ export function PortfolioAnalytics() {
   );
 
   // Build Rebalance input items respecting selected scope
-  const includeLiquidity = scope === 'total';
+  const includeLiquidity = scope === 'total' || scope === 'house';
+  const scopedLiquidity =
+    scope === 'house' ? houseBankTotal : scope === 'total' ? totalLiquidity : 0;
   const visibleMacros = useMemo(
     () => (includeLiquidity ? MACRO_ORDER : MACRO_ORDER.filter((m) => m.key !== 'Liquidità')),
     [includeLiquidity],
@@ -296,7 +343,7 @@ export function PortfolioAnalytics() {
         const cls = mapAssetToMacroClass(pos.asset.asset_type, pos.asset.name);
         sums.set(cls, (sums.get(cls) ?? 0) + pos.marketValueEur);
       }
-      if (includeLiquidity) sums.set('Liquidità', totalLiquidity);
+      if (includeLiquidity) sums.set('Liquidità', scopedLiquidity);
 
       return visibleMacros.map((m) => ({
         id: m.key,
@@ -314,7 +361,7 @@ export function PortfolioAnalytics() {
       currentValueEur: pos.marketValueEur,
       targetPct: Number(assetTargets[pos.asset.id] ?? 0),
     }));
-  }, [mode, visibleMacros, scopedPositions, includeLiquidity, totalLiquidity, macroTargets, assetTargets]);
+  }, [mode, visibleMacros, scopedPositions, includeLiquidity, scopedLiquidity, macroTargets, assetTargets]);
 
   const targetSum = useMemo(
     () => rebalanceInputs.reduce((acc, i) => acc + (Number.isFinite(i.targetPct) ? i.targetPct : 0), 0),
@@ -334,6 +381,7 @@ export function PortfolioAnalytics() {
     () =>
       generateDynamicAdvice({
         objective,
+        objectiveLabel,
         riskProfile,
         horizonYears,
         scope,
@@ -346,6 +394,7 @@ export function PortfolioAnalytics() {
       }),
     [
       objective,
+      objectiveLabel,
       riskProfile,
       horizonYears,
       scope,
@@ -372,13 +421,31 @@ export function PortfolioAnalytics() {
     if (!preset) return;
     setMode('macro');
     setMacroTargets(adaptPresetToScope(preset.targets, includeLiquidity));
+    setActiveStrategyLabel(preset.name);
+    setShowPresets(false);
     toast({ message: `Preset "${preset.name}" applicato`, type: 'info', durationMs: 2600 });
+  };
+
+  const applyDynamicStrategy = () => {
+    setMode('macro');
+    setScope(dynamicAdvice.recommendedScope);
+    setMacroTargets(dynamicAdvice.recommendedTargets);
+    setActiveStrategyLabel(dynamicAdvice.strategyTitle);
+    setShowPresets(false);
+    allocationCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast({
+      message: 'Strategia applicata nel pannello Asset Allocation sopra',
+      type: 'success',
+      durationMs: 3200,
+    });
   };
 
   const handleScopeChange = (nextScope: AllocationScope) => {
     setScope(nextScope);
     if (mode === 'macro') {
-      setMacroTargets((prev) => adaptPresetToScope(prev, nextScope === 'total'));
+      setMacroTargets((prev) =>
+        adaptPresetToScope(prev, nextScope === 'total' || nextScope === 'house'),
+      );
     }
   };
 
@@ -426,6 +493,7 @@ export function PortfolioAnalytics() {
         objective,
         riskProfile,
         horizonYears,
+        activeStrategyLabel: activeStrategyLabel || undefined,
         macroTargets,
         assetTargets,
       };
@@ -459,6 +527,7 @@ export function PortfolioAnalytics() {
       buildAntigravityBriefing({
         selectedYear,
         objective,
+        objectiveLabel,
         riskProfile,
         horizonYears,
         scope,
@@ -478,6 +547,7 @@ export function PortfolioAnalytics() {
     [
       selectedYear,
       objective,
+      objectiveLabel,
       riskProfile,
       horizonYears,
       scope,
@@ -791,7 +861,7 @@ export function PortfolioAnalytics() {
       </div>
 
       {/* 2. Asset Allocation, Famous Presets & Scope Toggle */}
-      <div className="lg-card p-5 space-y-5">
+      <div ref={allocationCardRef} className="lg-card p-5 space-y-5 scroll-mt-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
@@ -800,7 +870,7 @@ export function PortfolioAnalytics() {
               <MetricInfoButton metricId="rebalance" onOpenGlossary={openGlossary} />
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Scegli un preset famoso o personalizza i pesi e bilancia il prossimo versamento senza vendere
+              Visualizza la strategia attiva e scopri esattamente dove allocare il prossimo versamento senza vendere
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -812,16 +882,16 @@ export function PortfolioAnalytics() {
                   scope === 'long_term' ? 'lg-segmented-btn-active' : ''
                 }`}
               >
-                Solo Long-Term
+                Long-Term
               </button>
               <button
                 type="button"
-                onClick={() => handleScopeChange('investments')}
+                onClick={() => handleScopeChange('house')}
                 className={`lg-segmented-btn !py-1 !px-2.5 !text-xs ${
-                  scope === 'investments' ? 'lg-segmented-btn-active' : ''
+                  scope === 'house' ? 'lg-segmented-btn-active' : ''
                 }`}
               >
-                Tutti Investimenti
+                Fondo Casa
               </button>
               <button
                 type="button"
@@ -830,7 +900,7 @@ export function PortfolioAnalytics() {
                   scope === 'total' ? 'lg-segmented-btn-active' : ''
                 }`}
               >
-                Patrimonio Totale
+                Totale
               </button>
             </div>
             <div className="lg-segmented">
@@ -855,6 +925,18 @@ export function PortfolioAnalytics() {
             </div>
             <button
               type="button"
+              onClick={() => setShowPresets((v) => !v)}
+              className={`lg-btn lg-btn-secondary h-8 px-3 text-xs ${
+                showPresets ? '!border-white/25 !text-white' : ''
+              }`}
+            >
+              Preset Celebri
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${showPresets ? 'rotate-180' : ''}`}
+              />
+            </button>
+            <button
+              type="button"
               onClick={handleSaveTargets}
               disabled={savingTargets}
               className="lg-btn lg-btn-primary h-8 px-3 text-xs"
@@ -865,58 +947,101 @@ export function PortfolioAnalytics() {
           </div>
         </div>
 
-        {/* Famous Presets Selector */}
-        <div className="space-y-2">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-            Preset Celebri di Asset Allocation (applica in 1 click)
+        {/* Active Strategy Summary Banner */}
+        {activeStrategyLabel && (
+          <div className="rounded-2xl border border-[#30D158]/25 bg-[#30D158]/[0.07] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#30D158]">
+                <Compass className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Strategia attiva: {activeStrategyLabel}</span>
+              </div>
+              {depositEur > 0 && (
+                <div className="text-[11px] text-zinc-300">
+                  {rebalancePlan.some((r) => r.suggestedDepositEur >= 1)
+                    ? `Cosa fare ora (${formatEur(depositEur, 0)}): ${rebalancePlan
+                        .filter((r) => r.suggestedDepositEur >= 1)
+                        .sort((a, b) => b.suggestedDepositEur - a.suggestedDepositEur)
+                        .map((r) => `${r.label} +${formatEur(r.suggestedDepositEur, 0)}`)
+                        .join(' • ')}`
+                    : 'Portafoglio già perfettamente allineato ai target di questa strategia.'}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveStrategyLabel('')}
+              className="self-end sm:self-center text-zinc-400 hover:text-white p-1 rounded-lg transition cursor-pointer shrink-0"
+              title="Nascondi banner strategia"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {ALLOCATION_PRESETS.map((preset) => {
-              const isRecommended = dynamicAdvice.recommendedPresetId === preset.id;
-              const previewTargets = adaptPresetToScope(preset.targets, includeLiquidity);
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => applyPreset(preset.id)}
-                  className={`lg-card-nested p-3 text-left transition hover:border-white/25 cursor-pointer space-y-1.5 ${
-                    isRecommended ? '!border-white/25' : ''
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-white text-xs sm:text-sm truncate">
-                      {preset.name}
-                    </span>
-                    <span
-                      className={`text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
-                        isRecommended
-                          ? 'bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30'
-                          : 'bg-white/[0.06] text-zinc-400'
-                      }`}
-                    >
-                      {isRecommended ? 'Consigliato' : preset.badge}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-zinc-400">
-                    {preset.author} • {preset.horizon}
-                  </div>
-                  <div className="flex flex-wrap gap-1 pt-0.5">
-                    {Object.entries(previewTargets)
-                      .filter(([, pct]) => pct > 0)
-                      .map(([k, pct]) => (
-                        <span
-                          key={k}
-                          className="text-[10px] lg-num px-1.5 py-0.5 rounded bg-white/[0.05] text-zinc-300"
-                        >
-                          {k.split(' ')[0]} {pct}%
-                        </span>
-                      ))}
-                  </div>
-                </button>
-              );
-            })}
+        )}
+
+        {/* Collapsible Famous Presets Drawer (hidden by default) */}
+        {showPresets && (
+          <div className="lg-card-nested p-3.5 space-y-2.5 lg-animate-pop">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                Preset Celebri di Asset Allocation (applica in 1 click)
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPresets(false)}
+                className="text-zinc-500 hover:text-white transition cursor-pointer"
+                aria-label="Chiudi menu preset"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {ALLOCATION_PRESETS.map((preset) => {
+                const isRecommended = dynamicAdvice.recommendedPresetId === preset.id;
+                const previewTargets = adaptPresetToScope(preset.targets, includeLiquidity);
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPreset(preset.id)}
+                    className={`rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 text-left transition hover:border-white/25 hover:bg-white/[0.04] cursor-pointer space-y-1.5 ${
+                      isRecommended ? '!border-[#30D158]/35' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-white text-xs sm:text-sm truncate">
+                        {preset.name}
+                      </span>
+                      <span
+                        className={`text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
+                          isRecommended
+                            ? 'bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30'
+                            : 'bg-white/[0.06] text-zinc-400'
+                        }`}
+                      >
+                        {isRecommended ? 'Consigliato' : preset.badge}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      {preset.author} • {preset.horizon}
+                    </div>
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {Object.entries(previewTargets)
+                        .filter(([, pct]) => pct > 0)
+                        .map(([k, pct]) => (
+                          <span
+                            key={k}
+                            className="text-[10px] lg-num px-1.5 py-0.5 rounded bg-white/[0.05] text-zinc-300"
+                          >
+                            {k.split(' ')[0]} {pct}%
+                          </span>
+                        ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Smart Deposit Input Bar */}
         <div className="lg-card-nested p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -925,13 +1050,13 @@ export function PortfolioAnalytics() {
             <div>
               <div className="text-xs font-semibold text-white">Prossimo versamento da ribilanciare (€)</div>
               <div className="text-[11px] text-zinc-400">
-                Scope attivo:{' '}
+                Categoria attiva:{' '}
                 <strong className="text-zinc-200">
                   {scope === 'long_term'
-                    ? 'Solo Long-Term (esclude Fondo Casa e conti)'
-                    : scope === 'investments'
-                    ? 'Tutti gli Investimenti (esclude liquidità)'
-                    : 'Patrimonio Totale (include liquidità)'}
+                    ? 'Long-Term (solo investimenti Long-Term)'
+                    : scope === 'house'
+                    ? 'Fondo Casa (asset + conti taggati Casa)'
+                    : 'Totale (tutti gli investimenti + liquidità)'}
                 </strong>
               </div>
             </div>
@@ -1077,13 +1202,9 @@ export function PortfolioAnalytics() {
               <label className="block text-[11px] text-zinc-400 mb-1">Obiettivo Principale</label>
               <LiquidSelect
                 value={objective}
-                onChange={(v) => setObjective(v as InvestorObjective)}
+                onChange={(v) => setObjective(v)}
                 size="xs"
-                options={[
-                  { value: 'hybrid', label: 'Ibrido (Casa + Long-Term)' },
-                  { value: 'long_term', label: 'Crescita Long-Term' },
-                  { value: 'house', label: 'Priorità Fondo Casa' },
-                ]}
+                options={objectiveOptions}
               />
             </div>
             <div className="grid grid-cols-2 gap-2.5">
@@ -1103,16 +1224,36 @@ export function PortfolioAnalytics() {
               <div>
                 <label className="block text-[11px] text-zinc-400 mb-1">Orizzonte (anni)</label>
                 <input
-                  type="number"
-                  min={1}
-                  max={35}
-                  value={horizonYears}
-                  onChange={(e) => setHorizonYears(Math.max(1, Math.min(35, Number(e.target.value) || 1)))}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={horizonInput}
+                  onChange={(e) => {
+                    const cleaned = e.target.value.replace(/[^0-9]/g, '').slice(0, 2);
+                    setHorizonInput(cleaned);
+                  }}
+                  onBlur={() => {
+                    const parsed = parseInt(horizonInput, 10);
+                    const clamped = Number.isFinite(parsed)
+                      ? Math.max(1, Math.min(35, parsed))
+                      : 1;
+                    setHorizonInput(String(clamped));
+                  }}
+                  placeholder="10"
                   className="lg-input w-full h-[30px] px-2.5 text-xs lg-num"
                 />
               </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={applyDynamicStrategy}
+            className="lg-btn lg-btn-primary w-full h-9 text-xs justify-center"
+          >
+            <ArrowUp className="h-3.5 w-3.5" />
+            Applica strategia nel pannello sopra
+          </button>
 
           <div className="space-y-2.5 pt-1">
             {dynamicAdvice.actions.map((item, idx) => (

@@ -353,6 +353,7 @@ export interface DynamicAdviceItem {
 
 export function generateDynamicAdvice(params: {
   objective: InvestorObjective;
+  objectiveLabel: string;
   riskProfile: RiskProfile;
   horizonYears: number;
   scope: AllocationScope;
@@ -362,9 +363,16 @@ export function generateDynamicAdvice(params: {
   houseGoal: number;
   rebalancePlan: RebalanceItemResult[];
   depositEur: number;
-}): { recommendedPresetId: string; actions: DynamicAdviceItem[] } {
+}): {
+  recommendedPresetId: string;
+  recommendedScope: AllocationScope;
+  recommendedTargets: Record<string, number>;
+  strategyTitle: string;
+  actions: DynamicAdviceItem[];
+} {
   const {
     objective,
+    objectiveLabel,
     riskProfile,
     horizonYears,
     scope,
@@ -376,14 +384,28 @@ export function generateDynamicAdvice(params: {
     depositEur,
   } = params;
 
+  const isHouseObjective = objective === 'house';
+  const isTotalObjective = objective === 'total' || objective === 'hybrid';
+  const recommendedScope: AllocationScope = isHouseObjective
+    ? 'house'
+    : isTotalObjective
+    ? 'total'
+    : 'long_term';
+
   let recommendedPresetId = 'core_satellite';
-  if (objective === 'house' || horizonYears <= 4) {
+  if (isHouseObjective || horizonYears <= 4) {
     recommendedPresetId = 'house_defensive';
   } else if (riskProfile === 'prudente') {
     recommendedPresetId = 'all_weather';
-  } else if (riskProfile === 'bilanciato' || objective === 'hybrid') {
+  } else if (riskProfile === 'bilanciato' || isTotalObjective) {
     recommendedPresetId = horizonYears >= 8 ? 'classic_60_40' : 'golden_butterfly';
   }
+
+  const recPreset =
+    ALLOCATION_PRESETS.find((p) => p.id === recommendedPresetId) ?? ALLOCATION_PRESETS[0];
+  const recommendedIncludeLiquidity = recommendedScope === 'total' || recommendedScope === 'house';
+  const recommendedTargets = adaptPresetToScope(recPreset.targets, recommendedIncludeLiquidity);
+  const strategyTitle = `${recPreset.name} • ${objectiveLabel} (${horizonYears} anni, ${riskProfile})`;
 
   const actions: DynamicAdviceItem[] = [];
 
@@ -406,18 +428,18 @@ export function generateDynamicAdvice(params: {
 
   // 2. Scope insight (Fondo Casa vs Long-Term)
   const liqRatio = totalNetWorth > 0 ? totalLiquidity / totalNetWorth : 0;
-  if (scope === 'total' && liqRatio > 0.35 && objective !== 'house') {
+  if (scope === 'total' && liqRatio > 0.35 && !isHouseObjective) {
     actions.push({
       tag: 'Liquidità & Scope',
       title: `Liquidità al ${(liqRatio * 100).toFixed(1)}% del patrimonio`,
       detail:
-        'La liquidità (incluso eventuale Fondo Casa) sta pesando molto sulle percentuali. Passa allo scope "Solo Long-Term" per bilanciare meglio la parte di crescita.',
+        'La liquidità (incluso eventuale Fondo Casa) sta pesando molto sulle percentuali. Passa allo scope "Long-Term" per bilanciare meglio la parte di crescita.',
       tone: 'warning',
     });
   }
 
   // 3. House goal progress
-  if ((objective === 'house' || objective === 'hybrid') && houseGoal > 0) {
+  if ((isHouseObjective || isTotalObjective) && houseGoal > 0) {
     const pct = Math.min(100, (houseFundTotal / houseGoal) * 100);
     const rem = Math.max(0, houseGoal - houseFundTotal);
     actions.push({
@@ -432,23 +454,27 @@ export function generateDynamicAdvice(params: {
   }
 
   // 4. Recommended preset alignment
-  const recPreset = ALLOCATION_PRESETS.find((p) => p.id === recommendedPresetId);
-  if (recPreset) {
-    actions.push({
-      tag: 'Strategia Consigliata',
-      title: `Preset ideale per te: ${recPreset.name}`,
-      detail: `In base a obiettivo (${objective === 'house' ? 'Casa' : objective === 'hybrid' ? 'Ibrido Casa + Long-Term' : 'Crescita Long-Term'}), orizzonte ${horizonYears} anni e profilo ${riskProfile}: ${recPreset.description}`,
-      tone: 'neutral',
-    });
-  }
+  actions.push({
+    tag: 'Strategia Consigliata',
+    title: `Strategia ideale: ${recPreset.name}`,
+    detail: `In base a obiettivo (${objectiveLabel}), orizzonte ${horizonYears} anni e profilo ${riskProfile}: ${recPreset.description}`,
+    tone: 'neutral',
+  });
 
-  return { recommendedPresetId, actions };
+  return {
+    recommendedPresetId,
+    recommendedScope,
+    recommendedTargets,
+    strategyTitle,
+    actions,
+  };
 }
 
 /** Genera un briefing Markdown completo pronto da incollare nella chat Antigravity. */
 export function buildAntigravityBriefing(params: {
   selectedYear: number;
   objective: InvestorObjective;
+  objectiveLabel?: string;
   riskProfile: RiskProfile;
   horizonYears: number;
   scope: AllocationScope;
@@ -468,6 +494,7 @@ export function buildAntigravityBriefing(params: {
   const {
     selectedYear,
     objective,
+    objectiveLabel,
     riskProfile,
     horizonYears,
     scope,
@@ -490,13 +517,21 @@ export function buildAntigravityBriefing(params: {
     .filter((p) => p.is_active)
     .reduce((acc, p) => acc + Number(p.monthly_amount_eur), 0);
 
+  const resolvedObjLabel =
+    objectiveLabel ??
+    (objective === 'house'
+      ? 'Fondo Casa'
+      : objective === 'long_term'
+      ? 'Long-Term'
+      : 'Totale');
+
   const lines: string[] = [
     `# Aggiornamento Portafoglio NW Danilo (${today})`,
     '',
     '## 1. Profilo & Obiettivo',
     `- **Anno focus**: ${selectedYear}`,
-    `- **Obiettivo**: ${objective === 'house' ? 'Fondo Casa' : objective === 'hybrid' ? 'Ibrido (Casa + Long-Term)' : 'Crescita Long-Term'} | **Orizzonte**: ${horizonYears} anni | **Rischio**: ${riskProfile}`,
-    `- **Scope allocazione**: ${scope === 'long_term' ? 'Solo Long-Term' : scope === 'investments' ? 'Tutti gli Investimenti' : 'Patrimonio Totale'}`,
+    `- **Obiettivo**: ${resolvedObjLabel} | **Orizzonte**: ${horizonYears} anni | **Rischio**: ${riskProfile}`,
+    `- **Scope allocazione**: ${scope === 'long_term' ? 'Long-Term' : scope === 'house' ? 'Fondo Casa' : 'Totale'}`,
     '',
     '## 2. Patrimonio & Performance',
     `- **Patrimonio Netto**: ${formatEur(totalNetWorth)} (Target: ${formatEur(nwGoal, 0)})`,
