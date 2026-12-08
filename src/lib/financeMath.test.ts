@@ -263,6 +263,21 @@ describe('simulatePacProjection', () => {
     expect(assetTargets['iwda']).toBeGreaterThan(assetTargets['nvda']);
     const sum = Object.values(assetTargets).reduce((a, b) => a + b, 0);
     expect(sum).toBeCloseTo(100, 0);
+
+    // With preserveMissingClassWeight=true, switching Prudente -> Bilanciato -> Dinamico
+    // MUST change individual asset target % even when only Azionario is held!
+    const prudAssets = distributeMacroTargetsToAssets(
+      { Azionario: 40, 'Titoli di Stato & BTP': 40, Monetario: 20 },
+      positions,
+      { riskProfile: 'prudente', preserveMissingClassWeight: true },
+    );
+    const dinAssets = distributeMacroTargetsToAssets(
+      { Azionario: 85, 'Titoli di Stato & BTP': 15 },
+      positions,
+      { riskProfile: 'dinamico', preserveMissingClassWeight: true },
+    );
+    expect(dinAssets.assetTargets['iwda']).toBeGreaterThan(prudAssets.assetTargets['iwda']);
+    expect(dinAssets.assetTargets['nvda']).toBeGreaterThan(prudAssets.assetTargets['nvda']);
   });
 
   it('computes personalized financial health checks and profile-driven allocation', () => {

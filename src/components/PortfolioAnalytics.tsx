@@ -448,8 +448,12 @@ export function PortfolioAnalytics({
   );
 
   const propagatedFromMacro = useMemo(
-    () => distributeMacroTargetsToAssets(effectiveMacroTargets, scopedPositions),
-    [effectiveMacroTargets, scopedPositions],
+    () =>
+      distributeMacroTargetsToAssets(effectiveMacroTargets, scopedPositions, {
+        riskProfile,
+        preserveMissingClassWeight: true,
+      }),
+    [effectiveMacroTargets, scopedPositions, riskProfile],
   );
 
   const effectiveAssetTargets = useMemo(() => {
@@ -771,14 +775,41 @@ export function PortfolioAnalytics({
       }));
     }
 
-    return scopedPositions.map((pos, idx) => ({
+    const heldAssetRows: RebalanceInputItem[] = scopedPositions.map((pos, idx) => ({
       id: pos.asset.id,
       label: pos.asset.name,
       color: ASSET_COLORS[idx % ASSET_COLORS.length],
       currentValueEur: pos.marketValueEur,
       targetPct: Number(effectiveAssetTargets[pos.asset.id] ?? 0),
     }));
-  }, [mode, visibleMacros, macroSums, scopedPositions, effectiveMacroTargets, effectiveAssetTargets]);
+
+    // Include missing macro-classes as actionable rows in Singoli Asset view when driven by profile/preset
+    // so total = 100% and switching Prudente/Bilanciato/Dinamico always updates all percentages honestly!
+    const missingRows: RebalanceInputItem[] =
+      allocationSource !== 'manual'
+        ? missingMacroClasses.map((m) => {
+            const cat = MACRO_CATALOG.find((c) => c.key === m.macroClass);
+            return {
+              id: `missing:${m.macroClass}`,
+              label: `${m.macroClass} (da aggiungere)`,
+              color: cat?.color ?? '#60a5fa',
+              currentValueEur: 0,
+              targetPct: m.targetPct,
+            };
+          })
+        : [];
+
+    return [...heldAssetRows, ...missingRows];
+  }, [
+    mode,
+    visibleMacros,
+    macroSums,
+    scopedPositions,
+    effectiveMacroTargets,
+    effectiveAssetTargets,
+    allocationSource,
+    missingMacroClasses,
+  ]);
 
   const targetSum = useMemo(
     () => rebalanceInputs.reduce((acc, i) => acc + (Number.isFinite(i.targetPct) ? i.targetPct : 0), 0),
@@ -881,6 +912,7 @@ export function PortfolioAnalytics({
     const { assetTargets: propagated } = distributeMacroTargetsToAssets(
       adaptedMacro,
       scopedPositions,
+      { riskProfile: preset.risk, preserveMissingClassWeight: true },
     );
     setRiskProfile(preset.risk);
     setManualMacroTargets(adaptedMacro);
@@ -908,6 +940,7 @@ export function PortfolioAnalytics({
       const { assetTargets: propagated } = distributeMacroTargetsToAssets(
         nextMacro,
         scopedPositions,
+        { riskProfile, preserveMissingClassWeight: true },
       );
       setManualAssetTargets(propagated);
       setAllocationSource('manual');
@@ -1433,14 +1466,6 @@ export function PortfolioAnalytics({
                       <span className="text-[11px] font-semibold text-purple-200 uppercase tracking-wider">
                         Profilo Europeo (BCE / ESMA)
                       </span>
-                      {cashflowMetrics.realSavingRatePct !== null && (
-                        <span
-                          title="Calcolato in automatico da stipendi e spese reali dell'anno"
-                          className="text-[10px] font-semibold lg-num px-2 py-0.5 rounded-full bg-[#30D158]/12 border border-[#30D158]/25 text-[#30D158]"
-                        >
-                          Saving auto: {Math.round(cashflowMetrics.realSavingRatePct)}%
-                        </span>
-                      )}
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5">
@@ -1631,9 +1656,9 @@ export function PortfolioAnalytics({
                 {/* Transparent Live Factor Breakdown */}
                 <div className="rounded-xl bg-black/30 border border-white/[0.07] p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                    <span>Impatto live su Azionario</span>
+                    <span>Calcolo quota Azionaria</span>
                     <span className="text-[#30D158] lg-num">
-                      Target {profileRecommendation.effectiveEquityCap}%
+                      Azionario: {profileRecommendation.effectiveEquityCap}%
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1">
@@ -1784,7 +1809,9 @@ export function PortfolioAnalytics({
                   {rebalancePlan.map((row) => {
                     const isUnderweight = row.driftPct < -0.5;
                     const isOverweight = row.driftPct > 0.5;
-                    const matchedPos = mode === 'asset' ? posById.get(row.id) : undefined;
+                    const isMissingVirtual = row.id.startsWith('missing:');
+                    const matchedPos =
+                      mode === 'asset' && !isMissingVirtual ? posById.get(row.id) : undefined;
                     const estQuotes =
                       matchedPos && matchedPos.livePriceEur > 0 && row.suggestedDepositEur >= 1
                         ? row.suggestedDepositEur / matchedPos.livePriceEur
@@ -1794,9 +1821,15 @@ export function PortfolioAnalytics({
                         ? targetDrafts[row.id]
                         : String(row.targetPct);
                     return (
-                      <div key={row.id} className="lg-card-nested p-3 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                      <div
+                        key={row.id}
+                        className={`lg-card-nested p-3 space-y-2 ${
+                          isMissingVirtual ? '!border-dashed !border-sky-500/35 bg-sky-500/[0.03]' : ''
+                        }`}
+                      >
+                        {/* Row 1: Asset / Macro Name + Badge + Euro Value */}
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
                             <span
                               className="h-2.5 w-2.5 rounded-full shrink-0"
                               style={{ backgroundColor: row.color }}
@@ -1806,7 +1839,7 @@ export function PortfolioAnalytics({
                             </span>
                             {matchedPos && (
                               <span
-                                className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
+                                className={`text-[10px] font-medium px-1.5 py-0.5 rounded shrink-0 ${
                                   isCoreDiversifiedAsset(matchedPos.asset)
                                     ? 'bg-[#30D158]/15 text-[#30D158]'
                                     : 'bg-amber-500/15 text-amber-300'
@@ -1815,41 +1848,61 @@ export function PortfolioAnalytics({
                                 {isCoreDiversifiedAsset(matchedPos.asset) ? 'Core ETF' : 'Satellite'}
                               </span>
                             )}
-                            <span className="text-[11px] text-zinc-500 lg-num privacy-blur">
-                              {formatEur(row.currentValueEur, 0)}
+                            {isMissingVirtual && (
+                              <button
+                                type="button"
+                                onClick={() => setShowJustEtf(true)}
+                                className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 transition shrink-0 cursor-pointer"
+                              >
+                                Scegli ETF ↓
+                              </button>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-zinc-400 lg-num privacy-blur shrink-0">
+                            {formatEur(row.currentValueEur, 0)}
+                          </span>
+                        </div>
+
+                        {/* Row 2: Clean, Never-Colliding Current % vs Target % Input */}
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <div className="text-[11px] lg-num">
+                            <span className="text-zinc-500">Attuale: </span>
+                            <span className="text-zinc-200 font-semibold">
+                              {row.currentPct.toFixed(1)}%
+                            </span>
+                            <span
+                              className={`ml-1.5 ${
+                                isUnderweight
+                                  ? 'text-amber-300'
+                                  : isOverweight
+                                  ? 'text-zinc-500'
+                                  : 'text-[#30D158]'
+                              }`}
+                            >
+                              ({row.driftPct >= 0 ? '+' : ''}
+                              {row.driftPct.toFixed(1)}%)
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-2.5 shrink-0">
-                            <div className="text-[11px] lg-num text-right">
-                              <span className="text-zinc-300 font-medium">
-                                {row.currentPct.toFixed(1)}%
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-[11px] text-zinc-500">Target</span>
+                            {isMissingVirtual ? (
+                              <span className="inline-flex items-center justify-center min-w-[3.5rem] h-7 px-2 rounded-lg bg-white/[0.04] border border-white/[0.08] text-xs font-semibold text-sky-300 lg-num">
+                                {row.targetPct}%
                               </span>
-                              <span
-                                className={`ml-1 ${
-                                  isUnderweight
-                                    ? 'text-amber-300'
-                                    : isOverweight
-                                    ? 'text-zinc-500'
-                                    : 'text-[#30D158]'
-                                }`}
-                              >
-                                ({row.driftPct >= 0 ? '+' : ''}
-                                {row.driftPct.toFixed(1)}%)
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={inputVal}
-                                onChange={(e) => handleTargetInputChange(row.id, e.target.value)}
-                                onBlur={() => handleTargetInputBlur(row.id)}
-                                className="lg-input w-14 h-7 px-2 text-xs text-right font-semibold lg-num"
-                              />
-                              <span className="text-[11px] text-zinc-400">%</span>
-                            </div>
+                            ) : (
+                              <>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={inputVal}
+                                  onChange={(e) => handleTargetInputChange(row.id, e.target.value)}
+                                  onBlur={() => handleTargetInputBlur(row.id)}
+                                  className="lg-input w-16 h-7 px-2 text-xs text-right font-semibold lg-num"
+                                />
+                                <span className="text-[11px] text-zinc-400">%</span>
+                              </>
+                            )}
                           </div>
                         </div>
 

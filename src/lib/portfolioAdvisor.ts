@@ -1146,14 +1146,30 @@ export function computeProfileDrivenAllocation(params: {
 
 /**
  * Propaga i pesi di una strategia Macro sui singoli asset realmente detenuti nello scope attivo.
+ * - Modula il rapporto Core ETF vs Azioni Singole (Satellite) in base al profilo di rischio:
+ *   Prudente (95/5), Bilanciato (85/15), Dinamico (75/25).
+ * - Se `preserveMissingClassWeight` è true (default), mantiene i pesi reali delle macro-classi detenute
+ *   senza gonfiarle artificialmente al 100% quando mancano classi (es. BTP/Monetario), così cambiare
+ *   tra Prudente/Bilanciato/Dinamico aggiorna sempre visibilmente anche la vista "Singoli Asset".
  */
 export function distributeMacroTargetsToAssets(
   macroTargets: Record<string, number>,
   scopedPositions: ComputedPosition[],
+  options?: {
+    riskProfile?: RiskProfile;
+    preserveMissingClassWeight?: boolean;
+  },
 ): {
   assetTargets: Record<string, number>;
   missingMacroClasses: { macroClass: string; targetPct: number }[];
 } {
+  const riskProfile = options?.riskProfile ?? 'bilanciato';
+  const preserveMissingClassWeight = options?.preserveMissingClassWeight ?? false;
+
+  const coreShare =
+    riskProfile === 'prudente' ? 0.95 : riskProfile === 'dinamico' ? 0.75 : 0.85;
+  const satShare = 1 - coreShare;
+
   const byClass = new Map<string, ComputedPosition[]>();
   for (const pos of scopedPositions) {
     const cls = mapAssetToMacroClass(pos.asset.asset_type, pos.asset.name);
@@ -1206,8 +1222,8 @@ export function distributeMacroTargetsToAssets(
     };
 
     if (coreList.length > 0 && satList.length > 0) {
-      allocateGroup(coreList, pct * 0.85, true);
-      allocateGroup(satList, pct * 0.15, false);
+      allocateGroup(coreList, pct * coreShare, true);
+      allocateGroup(satList, pct * satShare, false);
     } else if (coreList.length > 0) {
       allocateGroup(coreList, pct, true);
     } else {
@@ -1217,15 +1233,19 @@ export function distributeMacroTargetsToAssets(
 
   const entries = Object.entries(rawTargets);
   const totalAssigned = entries.reduce((a, [, v]) => a + v, 0);
+  const missingSum = missingMacroClasses.reduce((a, m) => a + m.targetPct, 0);
+  const targetPool = preserveMissingClassWeight
+    ? Math.max(0, 100 - missingSum)
+    : 100;
   const assetTargets: Record<string, number> = {};
 
-  if (totalAssigned > 0) {
+  if (totalAssigned > 0 && targetPool > 0) {
     let running = 0;
     entries.forEach(([id, val], idx) => {
       if (idx === entries.length - 1) {
-        assetTargets[id] = Math.max(0, Number((100 - running).toFixed(1)));
+        assetTargets[id] = Math.max(0, Number((targetPool - running).toFixed(1)));
       } else {
-        const scaled = Number(((val / totalAssigned) * 100).toFixed(1));
+        const scaled = Number(((val / totalAssigned) * targetPool).toFixed(1));
         assetTargets[id] = scaled;
         running += scaled;
       }
