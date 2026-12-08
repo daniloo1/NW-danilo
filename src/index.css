@@ -2,6 +2,10 @@
 @import "./styles/liquid-glass.css";
 
 @layer base {
+  html {
+    background-color: var(--lg-bg-canvas);
+  }
+
   body {
     background-color: var(--lg-bg-canvas);
     background-image:
