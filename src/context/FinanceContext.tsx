@@ -26,6 +26,8 @@ interface FinanceContextValue {
   loading: boolean;
   refreshingPrices: boolean;
   userId: string | null;
+  selectedYear: number;
+  setSelectedYear: (year: number) => void;
   settings: UserSettings | null;
   assetGoals: AssetGoal[];
   categories: Category[];
@@ -74,6 +76,14 @@ const FinanceContext = createContext<FinanceContextValue | undefined>(undefined)
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [userId, setUserId] = useState<string | null>(null);
+  const [selectedYear, setSelectedYearState] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('nw-selected-year'));
+    return Number.isFinite(saved) && saved >= 2025 && saved <= 2030 ? saved : 2027;
+  });
+  const setSelectedYear = useCallback((year: number) => {
+    setSelectedYearState(year);
+    localStorage.setItem('nw-selected-year', String(year));
+  }, []);
   const [loading, setLoading] = useState(true);
   const [refreshingPrices, setRefreshingPrices] = useState(false);
 
@@ -344,6 +354,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         loading,
         refreshingPrices,
         userId,
+        selectedYear,
+        setSelectedYear,
         settings,
         assetGoals,
         categories,

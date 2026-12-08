@@ -16,13 +16,14 @@ import {
 import { useFinance } from '../context/FinanceContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { supabase } from '../lib/supabase';
-import { formatEur } from '../lib/financeMath';
+import { formatEur, SUPPORTED_YEARS } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
 import type { Expense, RecurringExpense } from '../types/finance';
 
 export function ExpensesPage() {
   const {
     userId,
+    selectedYear,
     categories,
     subcategories,
     defaultPaymentMethodId,
@@ -47,7 +48,11 @@ export function ExpensesPage() {
   const [editingExp, setEditingExp] = useState<Expense | null>(null);
 
   // Filters & Sorting
-  const [filterYear, setFilterYear] = useState<string>('2026');
+  const [filterYear, setFilterYear] = useState<string>(() => String(selectedYear));
+
+  useEffect(() => {
+    setFilterYear(String(selectedYear));
+  }, [selectedYear]);
   const [filterMonth, setFilterMonth] = useState<string>('ALL');
   const [filterCat, setFilterCat] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -454,9 +459,7 @@ export function ExpensesPage() {
                   className="w-36"
                   options={[
                     { value: 'ALL', label: 'Tutti gli anni' },
-                    { value: '2025', label: '2025' },
-                    { value: '2026', label: '2026' },
-                    { value: '2027', label: '2027' },
+                    ...SUPPORTED_YEARS.map((y) => ({ value: String(y), label: String(y) })),
                   ]}
                 />
                 <LiquidSelect

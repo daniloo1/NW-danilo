@@ -2,13 +2,12 @@ import { useMemo, useState } from 'react';
 import { Save } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { supabase } from '../lib/supabase';
-import { formatEur, MONTH_LABELS } from '../lib/financeMath';
+import { formatEur, MONTH_LABELS, SUPPORTED_YEARS } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
 import { EurAmount } from '../components/EurAmount';
 
 export function IncomePage() {
-  const { userId, incomes, reloadAll } = useFinance();
-  const [selectedYear, setSelectedYear] = useState(2026);
+  const { userId, selectedYear, setSelectedYear, incomes, reloadAll } = useFinance();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -93,7 +92,7 @@ export function IncomePage() {
             alignMenu="right"
             size="sm"
             className="w-28"
-            options={[2025, 2026, 2027].map((y) => ({ value: String(y), label: String(y) }))}
+            options={SUPPORTED_YEARS.map((y) => ({ value: String(y), label: String(y) }))}
           />
           <button
             type="button"

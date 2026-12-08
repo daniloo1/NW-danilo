@@ -11,12 +11,11 @@ import {
 } from 'recharts';
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Search, X } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
-import { buildExpenseMatrix, formatEur, MONTH_LABELS } from '../lib/financeMath';
+import { buildExpenseMatrix, formatEur, MONTH_LABELS, SUPPORTED_YEARS } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
 
 export function ExpenseAnalysisPage() {
-  const { expenses, categories, subcategories } = useFinance();
-  const [selectedYear, setSelectedYear] = useState(2026);
+  const { expenses, categories, subcategories, selectedYear, setSelectedYear } = useFinance();
   const [tagQuery, setTagQuery] = useState('');
   const [drillCatId, setDrillCatId] = useState<string>('AUTO');
   const [drillSubId, setDrillSubId] = useState<string>('ALL');
@@ -120,7 +119,7 @@ export function ExpenseAnalysisPage() {
             alignMenu="right"
             size="sm"
             className="w-24"
-            options={[2025, 2026, 2027].map((y) => ({ value: String(y), label: String(y) }))}
+            options={SUPPORTED_YEARS.map((y) => ({ value: String(y), label: String(y) }))}
           />
           <div className="lg-segmented">
             <button

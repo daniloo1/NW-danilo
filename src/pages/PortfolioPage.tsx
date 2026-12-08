@@ -15,7 +15,7 @@ import {
 import { useFinance } from '../context/FinanceContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { lookupYahooTicker, supabase } from '../lib/supabase';
-import { calculateSellPreview, formatEur, formatPct, formatQty } from '../lib/financeMath';
+import { calculateSellPreview, formatEur, formatPct, formatQty, SUPPORTED_YEARS } from '../lib/financeMath';
 import { PacSimulator } from '../components/PacSimulator';
 import { PortfolioAnalytics } from '../components/PortfolioAnalytics';
 import { LiquidSelect } from '../components/LiquidSelect';
@@ -25,6 +25,7 @@ import type { AssetBucket, BankBucket, ComputedPosition } from '../types/finance
 export function PortfolioPage() {
   const {
     userId,
+    selectedYear,
     assetGoals,
     assets,
     activePositions,
@@ -43,8 +44,12 @@ export function PortfolioPage() {
   const { toast, confirmDialog } = useFeedback();
 
   const [tab, setTab] = useState<'active' | 'closed' | 'log' | 'liquidity' | 'analytics' | 'simulator'>('active');
-  const [logFilterYear, setLogFilterYear] = useState<string>('2026');
+  const [logFilterYear, setLogFilterYear] = useState<string>(() => String(selectedYear));
   const [logFilterMonth, setLogFilterMonth] = useState<string>('ALL');
+
+  useEffect(() => {
+    setLogFilterYear(String(selectedYear));
+  }, [selectedYear]);
 
   // Add New Asset Modal
   const [showAddAsset, setShowAddAsset] = useState(false);
@@ -137,14 +142,14 @@ export function PortfolioPage() {
     [goalOptions],
   );
 
-  const logYears = useMemo(
-    () =>
-      Array.from(new Set(assetTransactions.map((tx) => tx.tx_date.slice(0, 4))))
-        .filter(Boolean)
-        .sort()
-        .reverse(),
-    [assetTransactions],
-  );
+  const logYears = useMemo(() => {
+    const yrs = new Set<string>(SUPPORTED_YEARS.map(String));
+    for (const tx of assetTransactions) {
+      const y = tx.tx_date.slice(0, 4);
+      if (y) yrs.add(y);
+    }
+    return Array.from(yrs).sort().reverse();
+  }, [assetTransactions]);
 
   const filteredLogTransactions = useMemo(
     () =>

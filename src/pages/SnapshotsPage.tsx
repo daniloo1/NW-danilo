@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -16,13 +16,14 @@ import { Camera, Trash2 } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { supabase } from '../lib/supabase';
-import { formatEur, formatMonthYearLabel, formatPct } from '../lib/financeMath';
+import { formatEur, formatMonthYearLabel, formatPct, SUPPORTED_YEARS } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
 import { EurAmount } from '../components/EurAmount';
 
 export function SnapshotsPage() {
   const {
     userId,
+    selectedYear,
     snapshots,
     activePositions,
     totalNetWorth,
@@ -33,13 +34,31 @@ export function SnapshotsPage() {
   } = useFinance();
   const { toast, confirmDialog } = useFeedback();
 
-  const [targetMonth, setTargetMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [filterYear, setFilterYear] = useState<string>('2026');
+  const [targetMonth, setTargetMonth] = useState(() => {
+    const now = new Date();
+    return selectedYear === now.getFullYear()
+      ? now.toISOString().slice(0, 7)
+      : `${selectedYear}-01`;
+  });
+  const [filterYear, setFilterYear] = useState<string>(() => String(selectedYear));
   const [barMode, setBarMode] = useState<'monthly' | 'annual'>('monthly');
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    setFilterYear(String(selectedYear));
+    const now = new Date();
+    setTargetMonth(
+      selectedYear === now.getFullYear()
+        ? now.toISOString().slice(0, 7)
+        : `${selectedYear}-01`,
+    );
+  }, [selectedYear]);
+
   const yearsAvailable = useMemo(() => {
-    const yrs = new Set(snapshots.map((s) => s.snapshot_month.slice(0, 4)));
+    const yrs = new Set<string>(SUPPORTED_YEARS.map(String));
+    for (const s of snapshots) {
+      yrs.add(s.snapshot_month.slice(0, 4));
+    }
     return Array.from(yrs).sort();
   }, [snapshots]);
 

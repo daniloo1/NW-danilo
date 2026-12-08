@@ -36,6 +36,7 @@ import {
   formatMonthYearLabel,
   formatPct,
   MONTH_LABELS,
+  SUPPORTED_YEARS,
 } from '../lib/financeMath';
 import { refreshLivePrices, supabase } from '../lib/supabase';
 import { LiquidSelect } from '../components/LiquidSelect';
@@ -58,6 +59,8 @@ const PALETTE = [
 export function DashboardPage() {
   const {
     userId,
+    selectedYear,
+    setSelectedYear,
     settings,
     assetGoals,
     categories,
@@ -89,9 +92,8 @@ export function DashboardPage() {
   } = useFinance();
 
   const now = new Date();
-  const [selectedYear, setSelectedYear] = useState(2026);
   const [pieMode, setPieMode] = useState<'goal' | 'asset'>('goal');
-  const [catScope, setCatScope] = useState<'month' | 'year'>('month');
+  const [catScope, setCatScope] = useState<'month' | 'year'>('year');
   const [portfolioFilter, setPortfolioFilter] = useState<string>('all');
   const [drillCategory, setDrillCategory] = useState<Category | null>(null);
   const [drillSubId, setDrillSubId] = useState<string>('ALL');
@@ -102,6 +104,29 @@ export function DashboardPage() {
   const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const prevMonthStr = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, '0')}`;
+
+  // Active month scoped to selectedYear (so viewing 2027 shows 2027 stats, not 2026)
+  const yearExpensesAll = useMemo(
+    () => expenses.filter((e) => e.expense_date.startsWith(`${selectedYear}-`)),
+    [expenses, selectedYear],
+  );
+  const scopedMonthStr = useMemo(() => {
+    if (selectedYear === now.getFullYear()) return currentMonthStr;
+    if (yearExpensesAll.length > 0) {
+      const latestDate = yearExpensesAll.reduce(
+        (max, e) => (e.expense_date > max ? e.expense_date : max),
+        yearExpensesAll[0].expense_date,
+      );
+      return latestDate.slice(0, 7);
+    }
+    return `${selectedYear}-01`;
+  }, [selectedYear, now, currentMonthStr, yearExpensesAll]);
+
+  const scopedPrevMonthStr = useMemo(() => {
+    const [y, m] = scopedMonthStr.split('-').map(Number);
+    const d = new Date(y, m - 2, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }, [scopedMonthStr]);
 
   // End-of-month / missed-month 1-Click Snapshot Reminder
   const snapshotMonthsSet = useMemo(
@@ -181,10 +206,10 @@ export function DashboardPage() {
       ? salaryEntries.reduce((acc, i) => acc + Number(i.amount), 0) / salaryEntries.length
       : 0;
 
-  const currentMonthExpenses = expenses.filter((e) => e.expense_date.startsWith(currentMonthStr));
+  const currentMonthExpenses = expenses.filter((e) => e.expense_date.startsWith(scopedMonthStr));
   const currentMonthSpend = currentMonthExpenses.reduce((acc, e) => acc + Number(e.amount), 0);
   const prevMonthSpend = expenses
-    .filter((e) => e.expense_date.startsWith(prevMonthStr))
+    .filter((e) => e.expense_date.startsWith(scopedPrevMonthStr))
     .reduce((acc, e) => acc + Number(e.amount), 0);
 
   const estimatedSaving = avgSalary - currentMonthSpend;
@@ -381,7 +406,7 @@ export function DashboardPage() {
             alignMenu="right"
             size="xs"
             className="w-24"
-            options={[2025, 2026, 2027].map((y) => ({ value: String(y), label: String(y) }))}
+            options={SUPPORTED_YEARS.map((y) => ({ value: String(y), label: String(y) }))}
           />
         </div>
       </div>

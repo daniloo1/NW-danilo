@@ -10,8 +10,10 @@ import {
   formatEur,
   formatPct,
   mapAssetToMacroClass,
+  SUPPORTED_YEARS,
   type RebalanceInputItem,
 } from '../lib/financeMath';
+import { LiquidSelect } from './LiquidSelect';
 import type { TargetAllocationConfig } from '../types/finance';
 
 const MACRO_ORDER = [
@@ -35,6 +37,8 @@ const ASSET_COLORS = ['#30D158', '#e4e4e7', '#38bdf8', '#f59e0b', '#a855f7', '#f
 export function PortfolioAnalytics() {
   const {
     userId,
+    selectedYear,
+    setSelectedYear,
     settings,
     activePositions,
     assetTransactions,
@@ -84,16 +88,16 @@ export function PortfolioAnalytics() {
     }
   }, [activePositions, assetTargets]);
 
-  // Performance 2026 & Full History XIRR (MWR) + TWR (Modified Dietz 2026)
+  // Performance for selectedYear & Full History XIRR (MWR) + TWR (Modified Dietz)
   const perf = useMemo(
     () =>
       computePortfolioPerformance({
         transactions: assetTransactions,
         currentMarketValueEur: totalInvestmentsValue,
         snapshots,
-        year: 2026,
+        year: selectedYear,
       }),
-    [assetTransactions, totalInvestmentsValue, snapshots],
+    [assetTransactions, totalInvestmentsValue, snapshots, selectedYear],
   );
 
   // Detect IWDA position live return if held
@@ -121,7 +125,7 @@ export function PortfolioAnalytics() {
           color: '#30D158',
         },
         {
-          name: '2026 (TWR)',
+          name: `${selectedYear} (TWR)`,
           pct: perf.yearModifiedDietz !== null ? Number((perf.yearModifiedDietz * 100).toFixed(2)) : 0,
           color: '#e4e4e7',
         },
@@ -150,7 +154,7 @@ export function PortfolioAnalytics() {
           color: realXirr !== null && realXirr >= 0 ? '#4ade80' : '#FF453A',
         },
       ],
-    [perf, iwdaPos, benchmarkRate, inflationRate, realXirr],
+    [perf, selectedYear, iwdaPos, benchmarkRate, inflationRate, realXirr],
   );
 
   // Build Rebalance input items
@@ -266,19 +270,27 @@ export function PortfolioAnalytics() {
 
   return (
     <div className="space-y-6">
-      {/* Performance Storica (XIRR / MWR & TWR 2026) + Benchmark */}
+      {/* Performance Storica (XIRR / MWR & TWR) + Benchmark */}
       <div className="lg-card p-5 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-[#30D158]" />
-              Performance Pesata nel Tempo &amp; Benchmark (2026)
+              Performance Pesata nel Tempo &amp; Benchmark ({selectedYear})
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5">
-              XIRR annualizzato (MWR) sui tuoi flussi reali, rendimento 2026 (Modified Dietz) e confronto con MSCI World &amp; inflazione
+              XIRR annualizzato (MWR) sui tuoi flussi reali, rendimento {selectedYear} (Modified Dietz) e confronto con MSCI World &amp; inflazione
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <LiquidSelect
+              value={String(selectedYear)}
+              onChange={(val) => setSelectedYear(Number(val))}
+              alignMenu="right"
+              size="xs"
+              className="w-24"
+              options={SUPPORTED_YEARS.map((y) => ({ value: String(y), label: String(y) }))}
+            />
             <div className="flex items-center gap-1.5 text-xs text-zinc-400">
               <span>MSCI %</span>
               <input
@@ -322,7 +334,7 @@ export function PortfolioAnalytics() {
           </div>
 
           <div className="lg-card-nested p-3.5">
-            <div className="text-[11px] text-zinc-400">Rendimento 2026 (TWR)</div>
+            <div className="text-[11px] text-zinc-400">Rendimento {selectedYear} (TWR)</div>
             <div
               className={`text-xl font-bold lg-num mt-1 ${
                 perf.yearModifiedDietz === null
@@ -335,7 +347,7 @@ export function PortfolioAnalytics() {
               {perf.yearModifiedDietz !== null ? formatPct(perf.yearModifiedDietz) : 'N/D'}
             </div>
             <div className="text-[11px] text-zinc-500 mt-0.5 lg-num privacy-blur">
-              Versato 2026: {formatEur(perf.yearInvestedEur, 0)}
+              Versato {selectedYear}: {formatEur(perf.yearInvestedEur, 0)}
             </div>
           </div>
 

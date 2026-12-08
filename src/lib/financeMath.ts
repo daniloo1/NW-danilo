@@ -10,6 +10,8 @@ import type {
   Subcategory,
 } from '../types/finance';
 
+export const SUPPORTED_YEARS = [2025, 2026, 2027, 2028] as const;
+
 export const MONTH_LABELS = [
   'Gen',
   'Feb',
