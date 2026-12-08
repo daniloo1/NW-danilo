@@ -87,7 +87,7 @@ export function LiquidSelect({
 
       {open && (
         <div
-          className={`lg-popover absolute z-50 mt-1.5 min-w-full w-max max-w-[280px] max-h-64 overflow-y-auto rounded-2xl p-1.5 space-y-0.5 ${
+          className={`lg-popover lg-animate-pop absolute z-50 mt-1.5 min-w-full w-max max-w-[280px] max-h-64 overflow-y-auto rounded-2xl p-1.5 space-y-0.5 ${
             alignMenu === 'right' ? 'right-0' : 'left-0'
           }`}
         >
@@ -106,8 +106,8 @@ export function LiquidSelect({
                 }}
                 className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left text-xs sm:text-sm transition cursor-pointer ${
                   isActive
-                    ? 'bg-indigo-500/25 text-white font-semibold'
-                    : 'text-slate-300 hover:bg-white/8 hover:text-white'
+                    ? 'bg-white/12 text-white font-semibold'
+                    : 'text-zinc-300 hover:bg-white/8 hover:text-white'
                 }`}
               >
                 <span className="flex items-center gap-2 truncate">

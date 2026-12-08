@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   BarChart3,
   Briefcase,
   CalendarClock,
+  Eye,
+  EyeOff,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -35,8 +37,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
     () => localStorage.getItem('nw-sidebar-collapsed') === '1',
   );
+  const [privacyMode, setPrivacyMode] = useState<boolean>(
+    () => localStorage.getItem('nw-privacy') === '1',
+  );
   const [quickExpOpen, setQuickExpOpen] = useState(false);
   const [priceToast, setPriceToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-privacy', privacyMode ? 'true' : 'false');
+    localStorage.setItem('nw-privacy', privacyMode ? '1' : '0');
+  }, [privacyMode]);
 
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -138,6 +148,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="p-3 border-t border-white/10 space-y-2">
           <button
             type="button"
+            onClick={() => setPrivacyMode((p) => !p)}
+            title={privacyMode ? 'Mostra importi' : 'Modalità Privacy (nascondi importi)'}
+            className="lg-btn lg-btn-secondary w-full px-3 py-2 text-xs"
+          >
+            {privacyMode ? (
+              <EyeOff className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+            ) : (
+              <Eye className="h-3.5 w-3.5 shrink-0" />
+            )}
+            {!sidebarCollapsed && <span>{privacyMode ? 'Importi Nascosti' : 'Modalità Privacy'}</span>}
+          </button>
+          <button
+            type="button"
             onClick={onRefresh}
             disabled={refreshingPrices}
             title="Aggiorna Prezzi Live"
@@ -147,7 +170,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {!sidebarCollapsed && (refreshingPrices ? 'Aggiornamento...' : 'Aggiorna Prezzi Live')}
           </button>
           {!sidebarCollapsed && lastPriceUpdate && (
-            <div className="text-[11px] text-slate-500 text-center">
+            <div className="text-[11px] text-zinc-500 text-center">
               Prezzi: {new Date(lastPriceUpdate).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}
             </div>
           )}
@@ -155,7 +178,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={signOut}
             title="Blocca / Esci"
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 text-xs font-medium transition cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10 text-xs font-medium transition cursor-pointer"
           >
             <LogOut className="h-3.5 w-3.5 shrink-0" />
             {!sidebarCollapsed && <span>Blocca / Esci</span>}
@@ -163,8 +186,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {/* Mobile Header */}
-      <header className="md:hidden sticky top-0 z-40 lg-sidebar backdrop-blur-lg border-b px-4 py-3 flex items-center justify-between">
+      {/* Mobile Header — iOS PWA Safe Area Aware */}
+      <header className="md:hidden sticky top-0 z-40 lg-sidebar backdrop-blur-xl border-b px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <div
             className="h-8 w-8 rounded-lg flex items-center justify-center font-bold text-xs border"
@@ -181,9 +204,21 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={() => setPrivacyMode((p) => !p)}
+            className={`p-2 rounded-xl border transition cursor-pointer ${
+              privacyMode
+                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                : 'bg-white/5 text-zinc-300 border-white/10'
+            }`}
+            title={privacyMode ? 'Mostra importi' : 'Nascondi importi'}
+          >
+            {privacyMode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
             onClick={onRefresh}
             disabled={refreshingPrices}
-            className="p-2 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+            className="p-2 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 cursor-pointer"
             title="Aggiorna Prezzi Live"
           >
             <RefreshCw className={`h-4 w-4 ${refreshingPrices ? 'animate-spin' : ''}`} />
@@ -191,16 +226,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="p-2 rounded-lg bg-white/10 text-slate-200"
+            className="p-2 rounded-xl bg-white/10 text-zinc-200 border border-white/10 cursor-pointer"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </header>
 
-      {/* Mobile Nav Drawer */}
+      {/* Mobile Nav Drawer — Safe Area Aware */}
       {mobileOpen && (
-        <div className="md:hidden fixed inset-0 top-14 z-30 lg-sidebar backdrop-blur-xl p-4 flex flex-col justify-between">
+        <div className="md:hidden fixed inset-0 z-30 lg-sidebar backdrop-blur-2xl px-4 pt-[calc(env(safe-area-inset-top)+4.75rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] flex flex-col justify-between overflow-y-auto lg-animate-pop">
           <nav className="space-y-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;

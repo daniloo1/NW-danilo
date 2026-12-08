@@ -17,6 +17,7 @@ import { lookupYahooTicker, supabase } from '../lib/supabase';
 import { calculateSellPreview, formatEur, formatPct, formatQty } from '../lib/financeMath';
 import { PacSimulator } from '../components/PacSimulator';
 import { LiquidSelect } from '../components/LiquidSelect';
+import { EurAmount } from '../components/EurAmount';
 import type { AssetBucket, BankBucket, ComputedPosition } from '../types/finance';
 
 export function PortfolioPage() {
@@ -399,7 +400,7 @@ export function PortfolioPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Portafoglio &amp; PAC</h1>
-          <p className="text-sm text-slate-400">
+          <p className="hidden sm:block text-sm text-zinc-400">
             Gestione scalabile degli asset: aggiungi nuovi strumenti, registra acquisti o vendi parzialmente/totalmente
           </p>
         </div>
@@ -407,7 +408,7 @@ export function PortfolioPage() {
           <button
             type="button"
             onClick={() => setShowAddAsset(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+            className="lg-btn lg-btn-primary px-4 py-2 text-sm"
           >
             <Plus className="h-4 w-4" />
             Nuovo Asset
@@ -416,7 +417,7 @@ export function PortfolioPage() {
             <button
               type="button"
               onClick={() => openBuyModal(activePositions[0].asset.id)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 px-4 py-2 text-sm font-semibold text-emerald-300 cursor-pointer"
+              className="lg-btn px-4 py-2 text-sm bg-[#30D158]/15 hover:bg-[#30D158]/25 border border-[#30D158]/30 text-[#30D158]"
             >
               <ArrowUpCircle className="h-4 w-4" />
               Registra Acquisto
@@ -426,35 +427,50 @@ export function PortfolioPage() {
       </div>
 
       {/* Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">Valore Investimenti Live</div>
-          <div className="text-xl font-bold text-white mt-1">{formatEur(totalInvestmentsValue)}</div>
-        </div>
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">Costo di Carico Residuo</div>
-          <div className="text-xl font-bold text-slate-200 mt-1">{formatEur(totalInvestmentsCost)}</div>
-        </div>
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">P&amp;L Aperto (Non Realizzato)</div>
-          <div
-            className={`text-xl font-bold mt-1 ${
-              totalPortfolioPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'
-            }`}
-          >
-            {totalPortfolioPnl >= 0 ? '+' : ''}
-            {formatEur(totalPortfolioPnl)} ({formatPct(totalInvestmentsCost > 0 ? totalPortfolioPnl / totalInvestmentsCost : 0)})
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        <div className="lg-card p-4">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Valore Investimenti Live</div>
+          <div className="mt-1.5">
+            <EurAmount value={totalInvestmentsValue} className="text-lg sm:text-xl font-bold text-white" />
           </div>
         </div>
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">P&amp;L Realizzato (Vendite)</div>
-          <div
-            className={`text-xl font-bold mt-1 ${
-              totalRealizedPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'
-            }`}
-          >
-            {totalRealizedPnl >= 0 ? '+' : ''}
-            {formatEur(totalRealizedPnl)}
+        <div className="lg-card p-4">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Costo di Carico Residuo</div>
+          <div className="mt-1.5">
+            <EurAmount value={totalInvestmentsCost} className="text-lg sm:text-xl font-bold text-zinc-200" />
+          </div>
+        </div>
+        <div className="lg-card p-4">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">P&amp;L Aperto (Non Realizzato)</div>
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-1.5">
+            <EurAmount
+              value={totalPortfolioPnl}
+              showSign
+              className={`text-lg sm:text-xl font-bold ${
+                totalPortfolioPnl >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+              }`}
+              decimalClassName="text-[0.68em] opacity-80 font-medium"
+            />
+            <span
+              className={`text-xs font-semibold lg-num ${
+                totalPortfolioPnl >= 0 ? 'text-[#30D158]/90' : 'text-[#FF453A]/90'
+              }`}
+            >
+              ({formatPct(totalInvestmentsCost > 0 ? totalPortfolioPnl / totalInvestmentsCost : 0)})
+            </span>
+          </div>
+        </div>
+        <div className="lg-card p-4">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">P&amp;L Realizzato (Vendite)</div>
+          <div className="mt-1.5">
+            <EurAmount
+              value={totalRealizedPnl}
+              showSign
+              className={`text-lg sm:text-xl font-bold ${
+                totalRealizedPnl >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+              }`}
+              decimalClassName="text-[0.68em] opacity-80 font-medium"
+            />
           </div>
         </div>
       </div>
@@ -524,26 +540,29 @@ export function PortfolioPage() {
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-xs">
                     <div>
-                      <div className="text-slate-500 text-[10px]">Valore Live</div>
-                      <div className="font-mono font-semibold text-white">
+                      <div className="text-zinc-500 text-[10px]">Valore Live</div>
+                      <div className="lg-num privacy-blur font-semibold text-white">
                         {formatEur(pos.marketValueEur)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-500 text-[10px]">PMC / Live</div>
-                      <div className="font-mono text-slate-300">
+                      <div className="text-zinc-500 text-[10px]">PMC / Live</div>
+                      <div className="lg-num privacy-blur text-zinc-300">
                         {formatEur(pos.avgCostEur, 0)} / {formatEur(pos.livePriceEur, 0)}
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-slate-500 text-[10px]">P&amp;L</div>
+                      <div className="text-zinc-500 text-[10px]">P&amp;L</div>
                       <div
-                        className={`font-mono font-semibold ${
-                          pos.unrealizedPnlEur >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                        className={`lg-num font-semibold ${
+                          pos.unrealizedPnlEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
                         }`}
                       >
-                        {pos.unrealizedPnlEur >= 0 ? '+' : ''}
-                        {formatEur(pos.unrealizedPnlEur)} ({formatPct(pos.unrealizedPnlPct)})
+                        <span className="privacy-blur">
+                          {pos.unrealizedPnlEur >= 0 ? '+' : ''}
+                          {formatEur(pos.unrealizedPnlEur)}
+                        </span>{' '}
+                        ({formatPct(pos.unrealizedPnlPct)})
                       </div>
                     </div>
                   </div>
@@ -551,7 +570,7 @@ export function PortfolioPage() {
                     <button
                       type="button"
                       onClick={() => openBuyModal(pos.asset.id)}
-                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 py-2 text-xs font-medium text-emerald-300 cursor-pointer"
+                      className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl bg-[#30D158]/15 border border-[#30D158]/30 py-2 text-xs font-medium text-[#30D158] cursor-pointer"
                     >
                       <ArrowUpCircle className="h-3.5 w-3.5" />
                       Compra
@@ -633,32 +652,32 @@ export function PortfolioPage() {
                         <td className="py-3 px-2.5 font-mono text-xs text-indigo-300 whitespace-nowrap">
                           {pos.asset.ticker_yahoo}
                         </td>
-                    <td className="py-3 px-2.5 text-right font-mono text-slate-200 whitespace-nowrap">
+                    <td className="py-3 px-2.5 text-right lg-num text-zinc-200 whitespace-nowrap">
                       {formatQty(pos.quantity)}
                     </td>
-                    <td className="py-3 px-2.5 text-right font-mono text-slate-300 whitespace-nowrap">
+                    <td className="py-3 px-2.5 text-right lg-num privacy-blur text-zinc-300 whitespace-nowrap">
                       {formatEur(pos.avgCostEur)}
                     </td>
-                    <td className="py-3 px-2.5 text-right font-mono text-white whitespace-nowrap">
-                      <div>{formatEur(pos.livePriceEur)}</div>
+                    <td className="py-3 px-2.5 text-right lg-num text-white whitespace-nowrap">
+                      <div className="privacy-blur">{formatEur(pos.livePriceEur)}</div>
                       {pos.currency !== 'EUR' && (
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-[10px] text-zinc-500 privacy-blur">
                           {pos.priceNative.toFixed(2)} {pos.currency}
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-2.5 text-right font-mono text-slate-400 whitespace-nowrap">
+                    <td className="py-3 px-2.5 text-right lg-num privacy-blur text-zinc-400 whitespace-nowrap">
                       {formatEur(pos.costBasisEur)}
                     </td>
-                    <td className="py-3 px-2.5 text-right font-mono font-semibold text-white whitespace-nowrap">
+                    <td className="py-3 px-2.5 text-right lg-num privacy-blur font-semibold text-white whitespace-nowrap">
                       {formatEur(pos.marketValueEur)}
                     </td>
                     <td
-                      className={`py-3 px-2.5 text-right font-mono whitespace-nowrap ${
-                        pos.unrealizedPnlEur >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      className={`py-3 px-2.5 text-right lg-num whitespace-nowrap ${
+                        pos.unrealizedPnlEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
                       }`}
                     >
-                      <div>
+                      <div className="privacy-blur">
                         {pos.unrealizedPnlEur >= 0 ? '+' : ''}
                         {formatEur(pos.unrealizedPnlEur)}
                       </div>
@@ -669,7 +688,7 @@ export function PortfolioPage() {
                         <button
                           type="button"
                           onClick={() => openBuyModal(pos.asset.id)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 px-2.5 py-1 text-xs font-medium text-emerald-300 cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#30D158]/15 hover:bg-[#30D158]/25 border border-[#30D158]/30 px-2.5 py-1 text-xs font-medium text-[#30D158] cursor-pointer"
                         >
                           <ArrowUpCircle className="h-3.5 w-3.5" />
                           Compra
@@ -677,7 +696,7 @@ export function PortfolioPage() {
                         <button
                           type="button"
                           onClick={() => openSellModal(pos)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 px-2.5 py-1 text-xs font-medium text-rose-300 cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#FF453A]/15 hover:bg-[#FF453A]/25 border border-[#FF453A]/30 px-2.5 py-1 text-xs font-medium text-[#FF453A] cursor-pointer"
                         >
                           <ArrowDownCircle className="h-3.5 w-3.5" />
                           Vendi
@@ -716,8 +735,8 @@ export function PortfolioPage() {
                     <td className="py-3 font-medium text-white">{pos.asset.name}</td>
                     <td className="py-3 font-mono text-xs text-slate-400">{pos.asset.ticker_yahoo}</td>
                     <td
-                      className={`py-3 text-right font-mono font-semibold ${
-                        pos.realizedPnlEur >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      className={`py-3 text-right lg-num privacy-blur font-semibold ${
+                        pos.realizedPnlEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
                       }`}
                     >
                       {pos.realizedPnlEur >= 0 ? '+' : ''}
@@ -727,7 +746,7 @@ export function PortfolioPage() {
                       <button
                         type="button"
                         onClick={() => openBuyModal(pos.asset.id)}
-                        className="rounded-lg bg-indigo-500/20 border border-indigo-500/30 px-3 py-1 text-xs font-medium text-indigo-300 cursor-pointer"
+                        className="rounded-lg bg-[#0A84FF]/15 border border-[#0A84FF]/30 px-3 py-1 text-xs font-medium text-[#0A84FF] cursor-pointer"
                       >
                         Riacquista
                       </button>
@@ -777,17 +796,17 @@ export function PortfolioPage() {
                   </div>
                   <div className="flex items-start gap-2 shrink-0">
                     <div className="text-right">
-                      <div className="font-mono font-bold text-white text-sm">
+                      <div className="lg-num privacy-blur font-bold text-white text-sm">
                         {formatEur(tx.total_amount_eur)}
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono">
+                      <div className="text-[10px] text-zinc-400 lg-num privacy-blur">
                         {formatQty(tx.quantity)} × {formatEur(tx.unit_price_eur)}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleDeleteTx(tx.id, tx.asset_id)}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 cursor-pointer"
+                      className="p-1.5 rounded-lg text-zinc-500 hover:text-[#FF453A] cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -795,10 +814,10 @@ export function PortfolioPage() {
                 </div>
                 {tx.realized_pnl_eur !== null && (
                   <div className="pt-1.5 border-t border-white/5 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-400">P&amp;L Realizzato</span>
+                    <span className="text-zinc-400">P&amp;L Realizzato</span>
                     <span
-                      className={`font-mono font-semibold ${
-                        tx.realized_pnl_eur >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      className={`lg-num privacy-blur font-semibold ${
+                        tx.realized_pnl_eur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
                       }`}
                     >
                       {tx.realized_pnl_eur >= 0 ? '+' : ''}
@@ -844,19 +863,21 @@ export function PortfolioPage() {
                     <td className="py-2.5 font-medium text-white">
                       {assetMap.get(tx.asset_id)?.name ?? '—'}
                     </td>
-                    <td className="py-2.5 text-xs text-slate-400">{tx.tag ?? '—'}</td>
-                    <td className="py-2.5 text-right font-mono text-slate-200">
+                    <td className="py-2.5 text-xs text-zinc-400">{tx.tag ?? '—'}</td>
+                    <td className="py-2.5 text-right lg-num text-zinc-200">
                       {formatQty(tx.quantity)}
                     </td>
-                    <td className="py-2.5 text-right font-mono text-slate-400">
+                    <td className="py-2.5 text-right lg-num privacy-blur text-zinc-400">
                       {formatEur(tx.unit_price_eur)}
                     </td>
-                    <td className="py-2.5 text-right font-mono text-white">
+                    <td className="py-2.5 text-right lg-num privacy-blur text-white">
                       {formatEur(tx.total_amount_eur)}
                     </td>
                     <td
-                      className={`py-2.5 text-right font-mono text-xs ${
-                        (tx.realized_pnl_eur ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      className={`py-2.5 text-right lg-num text-xs ${
+                        tx.realized_pnl_eur !== null ? 'privacy-blur ' : ''
+                      }${
+                        (tx.realized_pnl_eur ?? 0) >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
                       }`}
                     >
                       {tx.realized_pnl_eur !== null ? formatEur(tx.realized_pnl_eur) : '—'}
@@ -865,7 +886,7 @@ export function PortfolioPage() {
                       <button
                         type="button"
                         onClick={() => handleDeleteTx(tx.id, tx.asset_id)}
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 cursor-pointer"
+                        className="p-1.5 rounded-lg text-zinc-500 hover:text-[#FF453A] cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -884,10 +905,10 @@ export function PortfolioPage() {
           <div className="lg-card p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                <Landmark className="h-4 w-4 text-sky-400" />
+                <Landmark className="h-4 w-4 text-[#0A84FF]" />
                 Conti Bancari &amp; Liquidità (Manuale)
               </h2>
-              <span className="text-sm font-bold text-sky-300 font-mono">
+              <span className="text-sm font-bold text-sky-400 lg-num privacy-blur">
                 {formatEur(totalLiquidity)}
               </span>
             </div>
@@ -1012,7 +1033,7 @@ export function PortfolioPage() {
           <div className="lg-card p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">Piano PAC Mensile Programmato</h2>
-              <span className="text-sm font-bold text-indigo-300 font-mono">
+              <span className="text-sm font-bold text-[#0A84FF] lg-num privacy-blur">
                 {formatEur(
                   pacPlans.filter((p) => p.is_active).reduce((a, p) => a + Number(p.monthly_amount_eur), 0),
                 )}
@@ -1119,7 +1140,7 @@ export function PortfolioPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono font-bold text-indigo-300">
+                      <span className="lg-num privacy-blur font-bold text-[#0A84FF]">
                         {formatEur(plan.monthly_amount_eur)}
                       </span>
                       <button
@@ -1206,15 +1227,19 @@ export function PortfolioPage() {
 
       {/* Modal: Add New Asset */}
       {showAddAsset && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setShowAddAsset(false)}
+        >
           <form
             onSubmit={handleCreateAsset}
-            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+            className="lg-popover lg-animate-pop w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
           >
             <h3 className="text-lg font-bold text-white">Aggiungi Nuovo Asset</h3>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">
+                <label className="block text-xs text-zinc-400 mb-1">
                   Ticker Yahoo Finance (es. VWCE.DE, AAPL, BTC-EUR)
                 </label>
                 <div className="flex gap-2">
@@ -1224,13 +1249,13 @@ export function PortfolioPage() {
                     value={newTicker}
                     onChange={(e) => setNewTicker(e.target.value)}
                     placeholder="Es. VWCE.DE"
-                    className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white uppercase font-mono"
+                    className="lg-input flex-1 px-3 py-2 text-sm uppercase font-mono"
                   />
                   <button
                     type="button"
                     onClick={handleLookup}
                     disabled={lookupLoading}
-                    className="rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-2 text-xs font-medium text-white flex items-center gap-1 cursor-pointer"
+                    className="lg-btn lg-btn-secondary px-3 py-2 text-xs"
                   >
                     <Search className="h-3.5 w-3.5" />
                     {lookupLoading ? '...' : 'Verifica'}
@@ -1239,8 +1264,8 @@ export function PortfolioPage() {
               </div>
 
               {lookupPreview && (
-                <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 text-xs text-emerald-200 flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                <div className="rounded-xl bg-[#30D158]/10 border border-[#30D158]/30 p-3 text-xs text-[#30D158] flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-[#30D158] shrink-0" />
                   <div>
                     Trovato: <strong>{lookupPreview.name}</strong> — Prezzo live:{' '}
                     <strong>{formatEur(lookupPreview.priceEur)}</strong> ({lookupPreview.currency})
@@ -1248,26 +1273,26 @@ export function PortfolioPage() {
                 </div>
               )}
               {lookupError && (
-                <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-2.5 text-xs text-rose-300">
+                <div className="rounded-xl bg-[#FF453A]/10 border border-[#FF453A]/30 p-2.5 text-xs text-[#FF453A]">
                   {lookupError}
                 </div>
               )}
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Nome Strumento</label>
+                <label className="block text-xs text-zinc-400 mb-1">Nome Strumento</label>
                 <input
                   type="text"
                   required
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Es. Vanguard FTSE All-World (VWCE)"
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  className="lg-input w-full px-3 py-2 text-sm"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Tipologia</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Tipologia</label>
                   <LiquidSelect
                     value={newType}
                     onChange={setNewType}
@@ -1279,7 +1304,7 @@ export function PortfolioPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Valuta nativa</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Valuta nativa</label>
                   <LiquidSelect
                     value={newCurrency}
                     onChange={setNewCurrency}
@@ -1289,7 +1314,7 @@ export function PortfolioPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Destinazione / Tag Obiettivo</label>
+                <label className="block text-xs text-zinc-400 mb-1">Destinazione / Tag Obiettivo</label>
                 <LiquidSelect
                   value={newBucket}
                   onChange={setNewBucket}
@@ -1303,13 +1328,13 @@ export function PortfolioPage() {
               <button
                 type="button"
                 onClick={() => setShowAddAsset(false)}
-                className="px-4 py-2 rounded-xl bg-slate-800 text-sm text-slate-300 cursor-pointer"
+                className="lg-btn lg-btn-secondary px-4 py-2 text-sm"
               >
                 Annulla
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-500 text-sm font-semibold text-white cursor-pointer"
+                className="lg-btn lg-btn-primary px-4 py-2 text-sm"
               >
                 Crea &amp; Acquista
               </button>
@@ -1320,18 +1345,22 @@ export function PortfolioPage() {
 
       {/* Modal: Register BUY */}
       {buyAssetId && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setBuyAssetId(null)}
+        >
           <form
             onSubmit={handleConfirmBuy}
-            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+            className="lg-popover lg-animate-pop w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
           >
             <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <ArrowUpCircle className="h-5 w-5 text-emerald-400" />
+              <ArrowUpCircle className="h-5 w-5 text-[#30D158]" />
               Registra Acquisto
             </h3>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Strumento</label>
+                <label className="block text-xs text-zinc-400 mb-1">Strumento</label>
                 <LiquidSelect
                   value={buyAssetId}
                   onChange={setBuyAssetId}
@@ -1344,7 +1373,7 @@ export function PortfolioPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Data</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Data</label>
                   <input
                     type="date"
                     required
@@ -1354,7 +1383,7 @@ export function PortfolioPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Tag</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Tag</label>
                   <LiquidSelect
                     value={buyTag}
                     onChange={setBuyTag}
@@ -1368,7 +1397,7 @@ export function PortfolioPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Quantità / Quote</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Quantità / Quote</label>
                   <input
                     type="number"
                     step="0.00000001"
@@ -1377,11 +1406,11 @@ export function PortfolioPage() {
                     value={buyQty}
                     onChange={(e) => setBuyQty(e.target.value)}
                     placeholder="Es. 2"
-                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                    className="lg-input w-full px-3 py-2 text-sm lg-num"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Prezzo unitario (€)</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Prezzo unitario (€)</label>
                   <input
                     type="number"
                     step="0.0001"
@@ -1389,13 +1418,13 @@ export function PortfolioPage() {
                     required
                     value={buyUnitPrice}
                     onChange={(e) => setBuyUnitPrice(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                    className="lg-input w-full px-3 py-2 text-sm lg-num"
                   />
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-300 flex justify-between">
+              <div className="lg-card-nested px-3 py-2 text-xs text-zinc-300 flex justify-between">
                 <span>Controvalore operazione:</span>
-                <strong className="text-white font-mono">
+                <strong className="text-white lg-num privacy-blur">
                   {formatEur(
                     (parseFloat(buyQty.replace(',', '.')) || 0) *
                       (parseFloat(buyUnitPrice.replace(',', '.')) || 0),
@@ -1403,12 +1432,12 @@ export function PortfolioPage() {
                 </strong>
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Note</label>
+                <label className="block text-xs text-zinc-400 mb-1">Note</label>
                 <input
                   type="text"
                   value={buyNotes}
                   onChange={(e) => setBuyNotes(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  className="lg-input w-full px-3 py-2 text-sm"
                 />
               </div>
             </div>
@@ -1416,14 +1445,14 @@ export function PortfolioPage() {
               <button
                 type="button"
                 onClick={() => setBuyAssetId(null)}
-                className="px-4 py-2 rounded-xl bg-slate-800 text-sm text-slate-300 cursor-pointer"
+                className="lg-btn lg-btn-secondary px-4 py-2 text-sm"
               >
                 Annulla
               </button>
               <button
                 type="submit"
                 disabled={savingTx}
-                className="px-4 py-2 rounded-xl bg-emerald-500 text-sm font-semibold text-white cursor-pointer"
+                className="lg-btn lg-btn-emerald px-4 py-2 text-sm"
               >
                 Conferma Acquisto
               </button>
@@ -1434,18 +1463,22 @@ export function PortfolioPage() {
 
       {/* Modal: Register SELL (Partial or 100% Full Exit) */}
       {sellPos && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setSellPos(null)}
+        >
           <form
             onSubmit={handleConfirmSell}
-            className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+            className="lg-popover lg-animate-pop w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
           >
             <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <ArrowDownCircle className="h-5 w-5 text-rose-400" />
+              <ArrowDownCircle className="h-5 w-5 text-[#FF453A]" />
               Vendi / Riduci: {sellPos.asset.name}
             </h3>
-            <div className="text-xs text-slate-400">
-              Quote disponibili: <strong className="text-white">{formatQty(sellPos.quantity)}</strong> •
-              PMC attuale: <strong className="text-white">{formatEur(sellPos.avgCostEur)}</strong>
+            <div className="text-xs text-zinc-400">
+              Quote disponibili: <strong className="text-white lg-num">{formatQty(sellPos.quantity)}</strong> •
+              PMC attuale: <strong className="text-white lg-num privacy-blur">{formatEur(sellPos.avgCostEur)}</strong>
             </div>
 
             <div className="flex gap-2">
@@ -1459,7 +1492,7 @@ export function PortfolioPage() {
                   key={b.label}
                   type="button"
                   onClick={() => setSellQty(String(Number((sellPos.quantity * b.frac).toFixed(8))))}
-                  className="flex-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 py-1.5 text-xs text-slate-200 cursor-pointer"
+                  className="lg-chip-btn flex-1 justify-center"
                 >
                   {b.label}
                 </button>
@@ -1468,18 +1501,18 @@ export function PortfolioPage() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Data Vendita</label>
+                <label className="block text-xs text-zinc-400 mb-1">Data Vendita</label>
                 <input
                   type="date"
                   required
                   value={sellDate}
                   onChange={(e) => setSellDate(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  className="lg-input w-full px-3 py-2 text-sm"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Quote da vendere</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Quote da vendere</label>
                   <input
                     type="number"
                     step="0.00000001"
@@ -1488,11 +1521,11 @@ export function PortfolioPage() {
                     required
                     value={sellQty}
                     onChange={(e) => setSellQty(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                    className="lg-input w-full px-3 py-2 text-sm lg-num"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Prezzo vendita (€)</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Prezzo vendita (€)</label>
                   <input
                     type="number"
                     step="0.0001"
@@ -1500,22 +1533,22 @@ export function PortfolioPage() {
                     required
                     value={sellUnitPrice}
                     onChange={(e) => setSellUnitPrice(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                    className="lg-input w-full px-3 py-2 text-sm lg-num"
                   />
                 </div>
               </div>
 
               {sellPreview && (
-                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs space-y-1.5">
+                <div className="lg-card-nested p-3 text-xs space-y-1.5">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Ricavato lordo:</span>
-                    <span className="font-mono text-white">{formatEur(sellPreview.proceedsEur)}</span>
+                    <span className="text-zinc-400">Ricavato lordo:</span>
+                    <span className="lg-num privacy-blur text-white">{formatEur(sellPreview.proceedsEur)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">P&amp;L Realizzato:</span>
+                    <span className="text-zinc-400">P&amp;L Realizzato:</span>
                     <span
-                      className={`font-mono font-semibold ${
-                        sellPreview.realizedPnlEur >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      className={`lg-num privacy-blur font-semibold ${
+                        sellPreview.realizedPnlEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
                       }`}
                     >
                       {sellPreview.realizedPnlEur >= 0 ? '+' : ''}
@@ -1523,8 +1556,8 @@ export function PortfolioPage() {
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Quote residue dopo vendita:</span>
-                    <span className="font-mono text-slate-200">
+                    <span className="text-zinc-400">Quote residue dopo vendita:</span>
+                    <span className="lg-num text-zinc-200">
                       {formatQty(sellPreview.remainingQty)}{' '}
                       {sellPreview.isFullExit && '(Posizione verrà chiusa)'}
                     </span>
@@ -1533,12 +1566,12 @@ export function PortfolioPage() {
               )}
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Note</label>
+                <label className="block text-xs text-zinc-400 mb-1">Note</label>
                 <input
                   type="text"
                   value={sellNotes}
                   onChange={(e) => setSellNotes(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  className="lg-input w-full px-3 py-2 text-sm"
                 />
               </div>
             </div>
@@ -1547,14 +1580,14 @@ export function PortfolioPage() {
               <button
                 type="button"
                 onClick={() => setSellPos(null)}
-                className="px-4 py-2 rounded-xl bg-slate-800 text-sm text-slate-300 cursor-pointer"
+                className="lg-btn lg-btn-secondary px-4 py-2 text-sm"
               >
                 Annulla
               </button>
               <button
                 type="submit"
                 disabled={savingTx || !sellPreview || sellPreview.validSellQty <= 0}
-                className="px-4 py-2 rounded-xl bg-rose-500 text-sm font-semibold text-white cursor-pointer disabled:opacity-50"
+                className="lg-btn bg-[#FF453A] hover:bg-[#ff5a51] text-white px-4 py-2 text-sm disabled:opacity-50"
               >
                 {sellPreview?.isFullExit ? 'Chiudi Posizione (100%)' : 'Conferma Vendita'}
               </button>

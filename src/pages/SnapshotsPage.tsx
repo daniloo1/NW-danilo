@@ -137,7 +137,7 @@ export function SnapshotsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Storico Net Worth Mensile</h1>
-          <p className="text-sm text-slate-400">
+          <p className="hidden sm:block text-sm text-zinc-400">
             Monitora l&apos;andamento mensile e annuale del tuo patrimonio netto
           </p>
         </div>
@@ -182,22 +182,22 @@ export function SnapshotsPage() {
                 <AreaChart data={trendData} margin={{ top: 8, right: 24, left: 0, bottom: 4 }}>
                   <defs>
                     <linearGradient id="snapNwGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#0A84FF" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#0A84FF" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} interval="preserveStartEnd" />
-                  <YAxis stroke="#94a3b8" fontSize={11} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
+                  <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
+                  <XAxis dataKey="label" stroke="#71717a" fontSize={11} interval="preserveStartEnd" tickLine={false} axisLine={false} />
+                  <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0f172a',
-                      borderColor: '#334155',
-                      borderRadius: '12px',
-                      color: '#f8fafc',
+                      backgroundColor: '#16161b',
+                      borderColor: 'rgba(255,255,255,0.14)',
+                      borderRadius: '14px',
+                      color: '#f4f4f5',
                     }}
-                    itemStyle={{ color: '#f8fafc' }}
-                    labelStyle={{ color: '#94a3b8' }}
+                    itemStyle={{ color: '#f4f4f5' }}
+                    labelStyle={{ color: '#a1a1aa' }}
                     formatter={(val: number) => formatEur(val)}
                   />
                   <Legend
@@ -210,7 +210,7 @@ export function SnapshotsPage() {
                     type="monotone"
                     dataKey="nw"
                     name="Net Worth"
-                    stroke="#818cf8"
+                    stroke="#0A84FF"
                     strokeWidth={2.5}
                     fill="url(#snapNwGrad)"
                   />
@@ -218,7 +218,7 @@ export function SnapshotsPage() {
                     type="monotone"
                     dataKey="investments"
                     name="Investimenti"
-                    stroke="#10b981"
+                    stroke="#30D158"
                     strokeWidth={2}
                     fill="transparent"
                   />
@@ -226,7 +226,7 @@ export function SnapshotsPage() {
                     type="monotone"
                     dataKey="liquidity"
                     name="Liquidità"
-                    stroke="#0ea5e9"
+                    stroke="#38bdf8"
                     strokeWidth={2}
                     fill="transparent"
                   />
@@ -265,18 +265,18 @@ export function SnapshotsPage() {
               <ResponsiveContainer width="100%" height="100%">
                 {barMode === 'monthly' ? (
                   <BarChart data={monthlyDeltaData} margin={{ top: 8, right: 20, left: 0, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} interval="preserveStartEnd" />
-                    <YAxis stroke="#94a3b8" fontSize={11} />
+                    <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
+                    <XAxis dataKey="label" stroke="#71717a" fontSize={11} interval="preserveStartEnd" tickLine={false} axisLine={false} />
+                    <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#0f172a',
-                        borderColor: '#334155',
-                        borderRadius: '12px',
-                        color: '#f8fafc',
+                        backgroundColor: '#16161b',
+                        borderColor: 'rgba(255,255,255,0.14)',
+                        borderRadius: '14px',
+                        color: '#f4f4f5',
                       }}
-                      itemStyle={{ color: '#f8fafc' }}
-                      labelStyle={{ color: '#94a3b8' }}
+                      itemStyle={{ color: '#f4f4f5' }}
+                      labelStyle={{ color: '#a1a1aa' }}
                       formatter={(val: number) => formatEur(val)}
                     />
                     <Legend
@@ -287,24 +287,24 @@ export function SnapshotsPage() {
                     />
                     <Bar dataKey="delta" name="Δ Mese (€)" radius={[6, 6, 0, 0]}>
                       {monthlyDeltaData.map((entry, idx) => (
-                        <Cell key={idx} fill={entry.delta >= 0 ? '#10b981' : '#f43f5e'} />
+                        <Cell key={idx} fill={entry.delta >= 0 ? '#30D158' : '#FF453A'} />
                       ))}
                     </Bar>
                   </BarChart>
                 ) : (
                   <BarChart data={annualSummaryData} margin={{ top: 8, right: 20, left: 0, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                    <XAxis dataKey="label" stroke="#94a3b8" fontSize={12} />
-                    <YAxis stroke="#94a3b8" fontSize={11} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
+                    <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
+                    <XAxis dataKey="label" stroke="#71717a" fontSize={12} tickLine={false} axisLine={false} />
+                    <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#0f172a',
-                        borderColor: '#334155',
-                        borderRadius: '12px',
-                        color: '#f8fafc',
+                        backgroundColor: '#16161b',
+                        borderColor: 'rgba(255,255,255,0.14)',
+                        borderRadius: '14px',
+                        color: '#f4f4f5',
                       }}
-                      itemStyle={{ color: '#f8fafc' }}
-                      labelStyle={{ color: '#94a3b8' }}
+                      itemStyle={{ color: '#f4f4f5' }}
+                      labelStyle={{ color: '#a1a1aa' }}
                       formatter={(val: number) => formatEur(val)}
                     />
                     <Legend
@@ -313,8 +313,8 @@ export function SnapshotsPage() {
                       iconType="circle"
                       wrapperStyle={{ fontSize: '12px', paddingTop: '6px' }}
                     />
-                    <Bar dataKey="nw" name="Net Worth Fine Anno" fill="#6366f1" radius={[6, 6, 0, 0]} />
-                    <Bar dataKey="delta" name="Crescita nell'anno" fill="#10b981" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="nw" name="Net Worth Fine Anno" fill="#0A84FF" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="delta" name="Crescita nell'anno" fill="#30D158" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 )}
               </ResponsiveContainer>
@@ -338,23 +338,26 @@ export function SnapshotsPage() {
                   </div>
                   {delta !== null && (
                     <span
-                      className={`inline-block text-[11px] font-mono font-medium mt-0.5 ${
-                        delta >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      className={`inline-block text-[11px] lg-num font-medium mt-0.5 ${
+                        delta >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
                       }`}
                     >
-                      {delta >= 0 ? '+' : ''}
-                      {formatEur(delta)} vs mese prec.
+                      <span className="privacy-blur">
+                        {delta >= 0 ? '+' : ''}
+                        {formatEur(delta)}
+                      </span>{' '}
+                      vs mese prec.
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-white text-base">
+                  <span className="lg-num privacy-blur font-bold text-white text-base">
                     {formatEur(snap.total_nw_eur)}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleDeleteSnapshot(snap.id)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 cursor-pointer"
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-[#FF453A] cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -362,14 +365,14 @@ export function SnapshotsPage() {
               </div>
               <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/5 text-xs">
                 <div>
-                  <div className="text-[10px] text-slate-400">Liquidità</div>
-                  <div className="font-mono text-sky-300 font-medium">
+                  <div className="text-[10px] text-zinc-400">Liquidità</div>
+                  <div className="lg-num privacy-blur text-sky-400 font-medium">
                     {formatEur(snap.total_liquidity_eur)}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[10px] text-slate-400">Investimenti</div>
-                  <div className="font-mono text-emerald-300 font-medium">
+                  <div className="text-[10px] text-zinc-400">Investimenti</div>
+                  <div className="lg-num privacy-blur text-[#30D158] font-medium">
                     {formatEur(snap.total_investments_eur)}
                   </div>
                 </div>
@@ -383,7 +386,7 @@ export function SnapshotsPage() {
       <div className="hidden md:block lg-card p-5 overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
-            <tr className="border-b border-slate-800 text-xs text-slate-400">
+            <tr className="border-b border-white/[0.08] text-xs text-zinc-400">
               <th className="pb-3">Mese</th>
               <th className="pb-3 text-right">Liquidità</th>
               <th className="pb-3 text-right">Investimenti</th>
@@ -392,32 +395,32 @@ export function SnapshotsPage() {
               <th className="pb-3 text-right">Azioni</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/60">
+          <tbody className="divide-y divide-white/[0.06]">
             {filteredSnapshots.map((snap) => {
               const globalIdx = snapshots.findIndex((x) => x.id === snap.id);
               const prev = globalIdx > 0 ? snapshots[globalIdx - 1].total_nw_eur : null;
               const delta = prev !== null ? snap.total_nw_eur - prev : null;
               return (
                 <tr key={snap.id} className="hover:bg-white/[0.03]">
-                  <td className="py-3 font-mono font-medium text-white capitalize">
+                  <td className="py-3 font-medium text-white capitalize">
                     {formatMonthYearLabel(snap.snapshot_month)}
                   </td>
-                  <td className="py-3 text-right font-mono text-sky-300">
+                  <td className="py-3 text-right lg-num privacy-blur text-sky-400">
                     {formatEur(snap.total_liquidity_eur)}
                   </td>
-                  <td className="py-3 text-right font-mono text-emerald-300">
+                  <td className="py-3 text-right lg-num privacy-blur text-[#30D158]">
                     {formatEur(snap.total_investments_eur)}
                   </td>
-                  <td className="py-3 text-right font-mono font-bold text-white">
+                  <td className="py-3 text-right lg-num privacy-blur font-bold text-white">
                     {formatEur(snap.total_nw_eur)}
                   </td>
                   <td
-                    className={`py-3 text-right font-mono ${
+                    className={`py-3 text-right lg-num ${
                       delta === null
-                        ? 'text-slate-500'
+                        ? 'text-zinc-500'
                         : delta >= 0
-                        ? 'text-emerald-400'
-                        : 'text-rose-400'
+                        ? 'text-[#30D158] privacy-blur'
+                        : 'text-[#FF453A] privacy-blur'
                     }`}
                   >
                     {delta === null ? '—' : `${delta >= 0 ? '+' : ''}${formatEur(delta)}`}
@@ -426,7 +429,7 @@ export function SnapshotsPage() {
                     <button
                       type="button"
                       onClick={() => handleDeleteSnapshot(snap.id)}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 cursor-pointer"
+                      className="p-1.5 rounded-lg text-zinc-500 hover:text-[#FF453A] cursor-pointer"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

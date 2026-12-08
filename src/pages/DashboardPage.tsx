@@ -39,6 +39,7 @@ import {
 } from '../lib/financeMath';
 import { refreshLivePrices, supabase } from '../lib/supabase';
 import { LiquidSelect } from '../components/LiquidSelect';
+import { EurAmount } from '../components/EurAmount';
 import type { AssetPrice, Category } from '../types/finance';
 
 const PALETTE = [
@@ -366,15 +367,15 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-row items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Dashboard Patrimonio</h1>
-          <p className="text-sm text-slate-400">
+          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Dashboard Patrimonio</h1>
+          <p className="hidden sm:block text-sm text-zinc-400">
             Panoramica aggiornata al {now.toLocaleDateString('it-IT', { dateStyle: 'long' })}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-slate-400">Anno:</label>
+        <div className="flex items-center gap-2 shrink-0">
+          <label className="hidden sm:inline text-xs text-zinc-400">Anno:</label>
           <LiquidSelect
             value={String(selectedYear)}
             onChange={(val) => setSelectedYear(Number(val))}
@@ -432,92 +433,153 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Top 4 Primary KPIs — Separazione Fondo Casa vs Long-Term */}
+      {/* Top 4 Primary KPIs — Apple Minimal Dark + Sparklines */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="lg-card p-5">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
-            <span>Patrimonio Netto</span>
-            <Target className="h-4 w-4 text-indigo-400" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-white">{formatEur(totalNetWorth)}</div>
-          <div className="mt-3">
-            <div className="flex justify-between text-[11px] text-slate-400 mb-1">
-              <span>{(goalPct * 100).toFixed(1)}% obiettivo</span>
-              <span>{formatEur(nwGoal, 0)}</span>
+        <div className="lg-card p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between text-zinc-400 text-xs font-medium">
+              <span>Patrimonio Netto</span>
+              <Target className="h-4 w-4 text-[#0A84FF]" />
             </div>
-            <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+            <div className="mt-2 flex items-end justify-between gap-2">
+              <div className="text-2xl font-bold text-white">
+                <EurAmount value={totalNetWorth} />
+              </div>
+              {nwTrendData.length > 1 && (
+                <div className="w-20 h-9 shrink-0">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={nwTrendData}>
+                      <Area
+                        type="monotone"
+                        dataKey="nw"
+                        stroke="#0A84FF"
+                        strokeWidth={1.75}
+                        fill="rgba(10, 132, 255, 0.14)"
+                        isAnimationActive={false}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="mt-3">
+            <div className="flex justify-between text-[11px] text-zinc-400 mb-1.5 lg-num">
+              <span>{(goalPct * 100).toFixed(1)}% obiettivo</span>
+              <span className="privacy-blur">{formatEur(nwGoal, 0)}</span>
+            </div>
+            <div className="h-1 w-full rounded-full bg-white/[0.07] overflow-hidden">
               <div
-                className="h-full bg-indigo-500 rounded-full transition-all"
+                className="h-full bg-[#0A84FF] rounded-full transition-all"
                 style={{ width: `${Math.min(100, goalPct * 100)}%` }}
               />
             </div>
           </div>
         </div>
 
-        <div className="lg-card !border-sky-500/30 p-5">
-          <div className="flex items-center justify-between text-sky-300 text-xs font-medium">
-            <span>Fondo Casa (Breve Termine)</span>
-            <Home className="h-4 w-4 text-sky-400" />
+        <div className="lg-card p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between text-zinc-400 text-xs font-medium">
+              <span>Fondo Casa</span>
+              <Home className="h-4 w-4 text-sky-400" />
+            </div>
+            <div className="mt-2 text-2xl font-bold text-white">
+              <EurAmount value={houseFundTotal} />
+            </div>
+            <div className="mt-1 text-[11px] text-zinc-500 lg-num privacy-blur">
+              Conti {formatEur(houseBankTotal, 0)} + Asset {formatEur(houseAssetsValue, 0)}
+            </div>
           </div>
-          <div className="mt-2 text-2xl font-bold text-white">{formatEur(houseFundTotal)}</div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            Conti {formatEur(houseBankTotal, 0)} + Asset {formatEur(houseAssetsValue, 0)}
-          </div>
-          <div className="mt-2">
-            <div className="flex justify-between text-[11px] text-slate-400 mb-1">
-              <span>{(housePct * 100).toFixed(1)}% su {formatEur(houseGoal, 0)}</span>
+          <div className="mt-3">
+            <div className="flex justify-between text-[11px] text-zinc-400 mb-1.5 lg-num">
+              <span>
+                {(housePct * 100).toFixed(1)}% su{' '}
+                <span className="privacy-blur">{formatEur(houseGoal, 0)}</span>
+              </span>
               {houseMonthsEst !== null && (
-                <span className="text-sky-300">~{houseMonthsEst} mesi</span>
+                <span className="text-sky-400 font-medium">~{houseMonthsEst} mesi</span>
               )}
             </div>
-            <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+            <div className="h-1 w-full rounded-full bg-white/[0.07] overflow-hidden">
               <div
-                className="h-full bg-sky-500 rounded-full transition-all"
+                className="h-full bg-sky-400 rounded-full transition-all"
                 style={{ width: `${Math.min(100, housePct * 100)}%` }}
               />
             </div>
           </div>
         </div>
 
-        <div className="lg-card !border-emerald-500/30 p-5">
-          <div className="flex items-center justify-between text-emerald-300 text-xs font-medium">
-            <span>Portafoglio Long-Term</span>
-            <TrendingUp className="h-4 w-4 text-emerald-400" />
+        <div className="lg-card p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between text-zinc-400 text-xs font-medium">
+              <span>Portafoglio Long-Term</span>
+              <TrendingUp className="h-4 w-4 text-[#30D158]" />
+            </div>
+            <div className="mt-2 flex items-end justify-between gap-2">
+              <div className="text-2xl font-bold text-white">
+                <EurAmount value={longTermValue} />
+              </div>
+              {nwTrendData.length > 1 && (
+                <div className="w-20 h-9 shrink-0">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={nwTrendData}>
+                      <Area
+                        type="monotone"
+                        dataKey="investments"
+                        stroke="#30D158"
+                        strokeWidth={1.75}
+                        fill="rgba(48, 209, 88, 0.14)"
+                        isAnimationActive={false}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
           </div>
-          <div className="mt-2 text-2xl font-bold text-white">{formatEur(longTermValue)}</div>
-          <div className="mt-2 flex items-center justify-between text-xs">
-            <span className={longTermPnl >= 0 ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>
-              {longTermPnl >= 0 ? '+' : ''}
-              {formatEur(longTermPnl)} ({formatPct(longTermPnlPct)})
+          <div className="mt-3 flex items-center justify-between text-xs lg-num">
+            <span className={longTermPnl >= 0 ? 'text-[#30D158] font-semibold' : 'text-[#FF453A] font-semibold'}>
+              <span className="privacy-blur">
+                {longTermPnl >= 0 ? '+' : ''}
+                {formatEur(longTermPnl)}
+              </span>{' '}
+              ({formatPct(longTermPnlPct)})
             </span>
-            <span className="text-slate-400">{formatEur(longTermPacMonthly, 0)}/m PAC</span>
+            <span className="text-zinc-400 privacy-blur">{formatEur(longTermPacMonthly, 0)}/m PAC</span>
           </div>
         </div>
 
-        <div className="lg-card p-5">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-medium">
-            <span>Liquidità Operativa &amp; P&amp;L Tot</span>
-            {totalPortfolioPnl >= 0 ? (
-              <ArrowUpRight className="h-4 w-4 text-emerald-400" />
-            ) : (
-              <ArrowDownRight className="h-4 w-4 text-rose-400" />
+        <div className="lg-card p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between text-zinc-400 text-xs font-medium">
+              <span>Liquidità Operativa</span>
+              {totalPortfolioPnl >= 0 ? (
+                <ArrowUpRight className="h-4 w-4 text-[#30D158]" />
+              ) : (
+                <ArrowDownRight className="h-4 w-4 text-[#FF453A]" />
+              )}
+            </div>
+            <div className="mt-2 text-2xl font-bold text-white">
+              <EurAmount value={operationalLiquidityTotal} />
+            </div>
+          </div>
+          <div className="mt-3 space-y-0.5">
+            <div className="text-xs text-zinc-400 flex items-center justify-between lg-num">
+              <span className="privacy-blur">Tot. conti: {formatEur(totalLiquidity, 0)}</span>
+              <span className={totalPortfolioPnl >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'}>
+                P&amp;L:{' '}
+                <span className="privacy-blur">
+                  {totalPortfolioPnl >= 0 ? '+' : ''}
+                  {formatEur(totalPortfolioPnl, 0)}
+                </span>
+              </span>
+            </div>
+            {totalRealizedPnl !== 0 && (
+              <div className="text-[11px] text-zinc-500 lg-num privacy-blur">
+                Realizzato: {formatEur(totalRealizedPnl)}
+              </div>
             )}
           </div>
-          <div className="mt-2 text-2xl font-bold text-white">
-            {formatEur(operationalLiquidityTotal)}
-          </div>
-          <div className="mt-2 text-xs text-slate-400 flex items-center justify-between">
-            <span>Tot. conti: {formatEur(totalLiquidity, 0)}</span>
-            <span className={totalPortfolioPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-              P&amp;L: {totalPortfolioPnl >= 0 ? '+' : ''}
-              {formatEur(totalPortfolioPnl, 0)}
-            </span>
-          </div>
-          {totalRealizedPnl !== 0 && (
-            <div className="mt-1 text-[11px] text-slate-500">
-              Realizzato: {formatEur(totalRealizedPnl)}
-            </div>
-          )}
         </div>
       </div>
 
@@ -525,41 +587,48 @@ export function DashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="lg-card p-4 flex items-center justify-between">
           <div>
-            <div className="text-xs text-slate-400">Stipendio medio ({selectedYear})</div>
-            <div className="text-lg font-bold text-white mt-0.5">{formatEur(avgSalary)}</div>
-            <div className="text-[11px] text-slate-500">Su {salaryEntries.length} mesi inseriti</div>
+            <div className="text-xs text-zinc-400">Stipendio medio ({selectedYear})</div>
+            <div className="text-lg font-bold text-white mt-0.5">
+              <EurAmount value={avgSalary} />
+            </div>
+            <div className="text-[11px] text-zinc-500">Su {salaryEntries.length} mesi inseriti</div>
           </div>
-          <Wallet className="h-8 w-8 text-slate-700" />
+          <Wallet className="h-7 w-7 text-zinc-700" />
         </div>
 
         <div className="lg-card p-4 flex items-center justify-between">
           <div>
-            <div className="text-xs text-slate-400">Spese mese corrente</div>
-            <div className="text-lg font-bold text-white mt-0.5">{formatEur(currentMonthSpend)}</div>
-            <div className="text-[11px] text-slate-400">
+            <div className="text-xs text-zinc-400">Spese mese corrente</div>
+            <div className="text-lg font-bold text-white mt-0.5">
+              <EurAmount value={currentMonthSpend} />
+            </div>
+            <div className="text-[11px] text-zinc-400 lg-num privacy-blur">
               {spendDeltaPrev >= 0 ? `+${formatEur(spendDeltaPrev)}` : formatEur(spendDeltaPrev)} vs mese scorso
             </div>
           </div>
-          <div className="text-xs font-medium px-2.5 py-1 rounded-lg bg-white/5 text-slate-300">
+          <div className="text-xs font-medium px-2.5 py-1 rounded-full bg-white/[0.06] text-zinc-300 lg-num">
             {currentMonthExpenses.length} mov.
           </div>
         </div>
 
         <div className="lg-card p-4 flex items-center justify-between">
           <div>
-            <div className="text-xs text-slate-400">Risparmio mensile stimato</div>
+            <div className="text-xs text-zinc-400">Risparmio mensile stimato</div>
             <div
               className={`text-lg font-bold mt-0.5 ${
-                estimatedSaving >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                estimatedSaving >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
               }`}
             >
-              {formatEur(estimatedSaving)}
+              <EurAmount
+                value={estimatedSaving}
+                decimalClassName="text-[0.68em] opacity-75 font-medium"
+              />
             </div>
-            <div className="text-[11px] text-slate-400">
+            <div className="text-[11px] text-zinc-400 lg-num">
               {(savingRate * 100).toFixed(1)}% saving rate
             </div>
           </div>
-          <PiggyBank className="h-8 w-8 text-slate-700" />
+          <PiggyBank className="h-7 w-7 text-zinc-700" />
         </div>
       </div>
 
@@ -572,22 +641,23 @@ export function DashboardPage() {
               <AreaChart data={nwTrendData} margin={{ top: 8, right: 20, left: 0, bottom: 4 }}>
                 <defs>
                   <linearGradient id="nwGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#6366f1" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#0A84FF" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="#0A84FF" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} interval="preserveStartEnd" />
-                <YAxis stroke="#94a3b8" fontSize={11} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
+                <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
+                <XAxis dataKey="label" stroke="#71717a" fontSize={11} interval="preserveStartEnd" tickLine={false} axisLine={false} />
+                <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#334155',
-                    borderRadius: '12px',
-                    color: '#f8fafc',
+                    backgroundColor: '#16161b',
+                    borderColor: 'rgba(255,255,255,0.14)',
+                    borderRadius: '14px',
+                    color: '#f4f4f5',
+                    boxShadow: '0 16px 32px rgba(0,0,0,0.6)',
                   }}
-                  itemStyle={{ color: '#f8fafc' }}
-                  labelStyle={{ color: '#94a3b8' }}
+                  itemStyle={{ color: '#f4f4f5' }}
+                  labelStyle={{ color: '#a1a1aa' }}
                   formatter={(val: number) => formatEur(val)}
                 />
                 <Legend
@@ -600,15 +670,15 @@ export function DashboardPage() {
                   type="monotone"
                   dataKey="nw"
                   name="Patrimonio Netto"
-                  stroke="#818cf8"
-                  strokeWidth={2.5}
+                  stroke="#0A84FF"
+                  strokeWidth={2.25}
                   fill="url(#nwGrad)"
                 />
                 <Area
                   type="monotone"
                   dataKey="investments"
                   name="Investimenti"
-                  stroke="#10b981"
+                  stroke="#30D158"
                   strokeWidth={2}
                   fill="transparent"
                 />
@@ -678,10 +748,10 @@ export function DashboardPage() {
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 font-medium">
+              <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-medium">
                 Patrimonio
               </span>
-              <span className="text-sm font-bold text-white font-mono mt-0.5">
+              <span className="text-sm font-bold text-white lg-num privacy-blur mt-0.5">
                 {formatEur(totalNetWorth, 0)}
               </span>
             </div>
@@ -691,12 +761,12 @@ export function DashboardPage() {
               <div key={item.name} className="flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2 truncate">
                   <span
-                    className="h-2.5 w-2.5 rounded-full shrink-0"
+                    className="h-2 w-2 rounded-full shrink-0"
                     style={{ backgroundColor: item.color }}
                   />
-                  <span className="text-slate-300 truncate">{item.name}</span>
+                  <span className="text-zinc-300 truncate">{item.name}</span>
                 </div>
-                <span className="text-slate-400 font-mono">
+                <span className="text-zinc-400 lg-num">
                   {totalNetWorth > 0 ? ((item.value / totalNetWorth) * 100).toFixed(1) : '0.0'}%
                 </span>
               </div>
@@ -752,14 +822,14 @@ export function DashboardPage() {
                     {category.name}
                     <ChevronRight className="h-3 w-3 text-slate-500 group-hover:text-indigo-400 transition" />
                   </span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-400 text-[11px]">
+                  <div className="flex items-center gap-2 lg-num">
+                    <span className="text-zinc-500 text-[11px] privacy-blur">
                       (media {formatEur(avgMonthly, 0)}/m)
                     </span>
-                    <span className="font-semibold text-white">{formatEur(displayAmt)}</span>
+                    <span className="font-semibold text-white privacy-blur">{formatEur(displayAmt)}</span>
                   </div>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                <div className="h-1 w-full rounded-full bg-white/[0.06] overflow-hidden">
                   <div
                     className="h-full rounded-full transition-all"
                     style={{
@@ -801,10 +871,59 @@ export function DashboardPage() {
               ))}
             </div>
           </div>
-          <div className="overflow-x-auto">
+          {/* Mobile Portfolio Summary Cards */}
+          <div className="space-y-2 md:hidden">
+            {displayedPositions.map((pos) => {
+              const gSlug = pos.asset.goal_tag ?? pos.asset.bucket ?? 'long_term';
+              const gInfo = goalMap.get(gSlug);
+              return (
+                <div key={pos.asset.id} className="lg-card-nested p-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleAssetFavorite(pos.asset.id, !pos.asset.is_favorite)}
+                      className="shrink-0 cursor-pointer"
+                    >
+                      <Star
+                        className={`h-3.5 w-3.5 ${
+                          pos.asset.is_favorite ? 'fill-amber-400 text-amber-400' : 'text-zinc-600'
+                        }`}
+                      />
+                    </button>
+                    <div className="min-w-0">
+                      <div className="font-medium text-white text-xs truncate">{pos.asset.name}</div>
+                      <div className="text-[10px] text-zinc-400 flex items-center gap-1.5">
+                        <span style={{ color: gInfo?.color ?? '#30D158' }}>
+                          {gInfo?.label ?? gSlug}
+                        </span>
+                        <span>•</span>
+                        <span className="lg-num">
+                          {totalNetWorth > 0 ? `${((pos.marketValueEur / totalNetWorth) * 100).toFixed(1)}%` : '0.0%'} NW
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 lg-num">
+                    <div className="text-xs font-semibold text-white privacy-blur">
+                      {formatEur(pos.marketValueEur)}
+                    </div>
+                    <div
+                      className={`text-[10px] font-medium ${
+                        pos.unrealizedPnlEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
+                      }`}
+                    >
+                      {formatPct(pos.unrealizedPnlPct)}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-800 text-slate-400">
+                <tr className="border-b border-white/10 text-zinc-400">
                   <th className="pb-2.5 font-medium">Asset</th>
                   <th className="pb-2.5 font-medium text-right">Valore</th>
                   <th className="pb-2.5 font-medium text-right">Costo</th>
@@ -814,13 +933,13 @@ export function DashboardPage() {
                   <th className="pb-2.5 font-medium text-right">Prezzo</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-white/[0.05]">
                 {displayedPositions.map((pos) => {
                   const gSlug = pos.asset.goal_tag ?? pos.asset.bucket ?? 'long_term';
                   const gInfo = goalMap.get(gSlug);
                   return (
-                  <tr key={pos.asset.id} className="hover:bg-white/[0.03]">
-                    <td className="py-2.5 pr-3 font-medium text-slate-100">
+                  <tr key={pos.asset.id} className="hover:bg-white/[0.02]">
+                    <td className="py-2.5 pr-3 font-medium text-zinc-100">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
@@ -832,50 +951,49 @@ export function DashboardPage() {
                             className={`h-3.5 w-3.5 ${
                               pos.asset.is_favorite
                                 ? 'fill-amber-400 text-amber-400'
-                                : 'text-slate-600 hover:text-amber-300'
+                                : 'text-zinc-600 hover:text-amber-300'
                             }`}
                           />
                         </button>
                         <span>{pos.asset.name}</span>
                         <span
-                          className="rounded-md px-1.5 py-0.5 text-[10px] font-medium border"
+                          className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
                           style={{
-                            color: gInfo?.color ?? '#34d399',
-                            borderColor: `${gInfo?.color ?? '#10b981'}44`,
-                            backgroundColor: `${gInfo?.color ?? '#10b981'}18`,
+                            color: gInfo?.color ?? '#30D158',
+                            backgroundColor: `${gInfo?.color ?? '#30D158'}18`,
                           }}
                         >
                           {gInfo?.label ?? gSlug}
                         </span>
                       </div>
                     </td>
-                    <td className="py-2.5 text-right font-mono text-white">
+                    <td className="py-2.5 text-right lg-num privacy-blur font-medium text-white">
                       {formatEur(pos.marketValueEur)}
                     </td>
-                    <td className="py-2.5 text-right font-mono text-slate-400">
+                    <td className="py-2.5 text-right lg-num privacy-blur text-zinc-400">
                       {formatEur(pos.costBasisEur)}
                     </td>
                     <td
-                      className={`py-2.5 text-right font-mono ${
-                        pos.unrealizedPnlEur >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      className={`py-2.5 text-right lg-num privacy-blur ${
+                        pos.unrealizedPnlEur >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
                       }`}
                     >
                       {pos.unrealizedPnlEur >= 0 ? '+' : ''}
                       {formatEur(pos.unrealizedPnlEur)}
                     </td>
                     <td
-                      className={`py-2.5 text-right font-mono ${
-                        pos.unrealizedPnlPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      className={`py-2.5 text-right lg-num ${
+                        pos.unrealizedPnlPct >= 0 ? 'text-[#30D158]' : 'text-[#FF453A]'
                       }`}
                     >
                       {formatPct(pos.unrealizedPnlPct)}
                     </td>
-                    <td className="py-2.5 text-right font-mono text-slate-300">
+                    <td className="py-2.5 text-right lg-num text-zinc-300">
                       {totalNetWorth > 0
                         ? `${((pos.marketValueEur / totalNetWorth) * 100).toFixed(1)}%`
                         : '0.0%'}
                     </td>
-                    <td className="py-2.5 text-right font-mono text-slate-300">
+                    <td className="py-2.5 text-right lg-num privacy-blur text-zinc-300">
                       {formatEur(pos.livePriceEur)}
                     </td>
                   </tr>
@@ -889,61 +1007,78 @@ export function DashboardPage() {
 
       {/* Cashflow & Focus Operativo */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+        <div className="lg:col-span-2 lg-card p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-semibold text-white">Cashflow Mensile {selectedYear}</h2>
-            <div className="text-xs text-slate-400">
-              YTD Risparmio netto: <span className="text-emerald-400 font-semibold">{formatEur(ytdTotals.net)}</span>
+            <div className="text-xs text-zinc-400">
+              YTD Risparmio netto:{' '}
+              <span className="text-[#30D158] font-semibold lg-num privacy-blur">
+                {formatEur(ytdTotals.net)}
+              </span>
             </div>
           </div>
-          <div className="h-56 mb-4">
+          <div className="h-56 mb-2">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={cashflowRows}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="label" stroke="#94a3b8" fontSize={12} />
-                <YAxis stroke="#94a3b8" fontSize={12} />
+                <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
+                <XAxis dataKey="label" stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#334155',
-                    borderRadius: '12px',
-                    color: '#f8fafc',
+                    backgroundColor: '#16161b',
+                    borderColor: 'rgba(255,255,255,0.14)',
+                    borderRadius: '14px',
+                    color: '#f4f4f5',
                   }}
-                  itemStyle={{ color: '#f8fafc' }}
-                  labelStyle={{ color: '#94a3b8' }}
+                  itemStyle={{ color: '#f4f4f5' }}
+                  labelStyle={{ color: '#a1a1aa' }}
                   formatter={(val: number) => formatEur(val)}
                 />
-                <Bar dataKey="totalIncome" name="Entrate" fill="#10b981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="expenses" name="Spese" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="invested" name="Investito" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                <Legend
+                  verticalAlign="bottom"
+                  height={28}
+                  iconType="circle"
+                  wrapperStyle={{ fontSize: '12px', paddingTop: '6px' }}
+                />
+                <Bar dataKey="totalIncome" name="Entrate" fill="#30D158" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="expenses" name="Spese" fill="#FF453A" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="invested" name="Investito" fill="#0A84FF" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 space-y-3">
+        <div className="lg-card p-5 space-y-3">
           <h2 className="text-sm font-semibold text-white">Focus Operativo</h2>
-          <div className="rounded-xl bg-slate-800/50 border border-slate-700/60 p-3.5 text-xs">
-            <div className="font-semibold text-sky-300 mb-1">Liquidità</div>
-            <div className="text-slate-300">
+          <div className="lg-card-nested p-3.5 text-xs">
+            <div className="font-semibold text-sky-400 mb-1">Liquidità</div>
+            <div className="text-zinc-300">
               {liqRatio > 0.6
                 ? 'Liquidità molto alta (>60%): valuta se una parte può lavorare meglio.'
                 : 'Liquidità proporzionata al patrimonio attuale.'}
             </div>
           </div>
-          <div className="rounded-xl bg-slate-800/50 border border-slate-700/60 p-3.5 text-xs">
-            <div className="font-semibold text-emerald-300 mb-1">Portafoglio Long-Term</div>
-            <div className="text-slate-300">
+          <div className="lg-card-nested p-3.5 text-xs">
+            <div className="font-semibold text-[#30D158] mb-1">Portafoglio Long-Term</div>
+            <div className="text-zinc-300">
               {invRatio < 0.25
-                ? `Quota Long-Term (${(invRatio * 100).toFixed(1)}% NW) contenuta: al netto del Fondo Casa (${formatEur(houseFundTotal, 0)}), il PAC Long-Term è ${formatEur(longTermPacMonthly, 0)}/mese.`
-                : `Quota Long-Term già solida (${(invRatio * 100).toFixed(1)}% NW), separata dal Fondo Casa (${formatEur(houseFundTotal, 0)}).`}
+                ? (
+                  <>
+                    Quota Long-Term ({(invRatio * 100).toFixed(1)}% NW) contenuta: al netto del Fondo Casa (<span className="lg-num privacy-blur">{formatEur(houseFundTotal, 0)}</span>), il PAC Long-Term è <span className="lg-num privacy-blur">{formatEur(longTermPacMonthly, 0)}</span>/mese.
+                  </>
+                )
+                : (
+                  <>
+                    Quota Long-Term già solida ({(invRatio * 100).toFixed(1)}% NW), separata dal Fondo Casa (<span className="lg-num privacy-blur">{formatEur(houseFundTotal, 0)}</span>).
+                  </>
+                )}
             </div>
           </div>
-          <div className="rounded-xl bg-slate-800/50 border border-slate-700/60 p-3.5 text-xs">
-            <div className="font-semibold text-indigo-300 mb-1">PAC Programmato</div>
-            <div className="text-slate-300">
-              Totale {formatEur(totalPacMonthly, 0)}/mese (Casa {formatEur(housePacMonthly, 0)} + Long {formatEur(longTermPacMonthly, 0)}) •{' '}
-              {avgSalary > 0 ? `${((totalPacMonthly / avgSalary) * 100).toFixed(1)}%` : '0%'} stipendio
+          <div className="lg-card-nested p-3.5 text-xs">
+            <div className="font-semibold text-[#0A84FF] mb-1">PAC Programmato</div>
+            <div className="text-zinc-300">
+              Totale <span className="lg-num privacy-blur">{formatEur(totalPacMonthly, 0)}</span>/mese (Casa <span className="lg-num privacy-blur">{formatEur(housePacMonthly, 0)}</span> + Long <span className="lg-num privacy-blur">{formatEur(longTermPacMonthly, 0)}</span>) •{' '}
+              <span className="lg-num">{avgSalary > 0 ? `${((totalPacMonthly / avgSalary) * 100).toFixed(1)}%` : '0%'}</span> stipendio
             </div>
           </div>
         </div>
@@ -956,7 +1091,7 @@ export function DashboardPage() {
           onClick={() => setDrillCategory(null)}
         >
           <div
-            className="w-full sm:max-w-2xl max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-slate-900 border border-slate-700 p-5 sm:p-6 space-y-5"
+            className="lg-popover lg-animate-sheet w-full sm:max-w-2xl max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -970,15 +1105,15 @@ export function DashboardPage() {
                     {drillCategory.name} — Anno {selectedYear}
                   </h3>
                 </div>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Totale annuo: <strong className="text-white">{formatEur(drillData.catTotal)}</strong> •{' '}
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Totale annuo: <strong className="text-white lg-num privacy-blur">{formatEur(drillData.catTotal)}</strong> •{' '}
                   {drillData.filteredList.length} movimenti selezionati
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setDrillCategory(null)}
-                className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+                className="p-1.5 rounded-lg bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white cursor-pointer transition"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -986,13 +1121,13 @@ export function DashboardPage() {
 
             {/* Subcategory breakdown pills & bars */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-slate-400">
+              <div className="flex items-center justify-between text-xs text-zinc-400">
                 <span>Sottocategorie (clicca per filtrare grafico e movimenti)</span>
                 {drillSubId !== 'ALL' && (
                   <button
                     type="button"
                     onClick={() => setDrillSubId('ALL')}
-                    className="text-indigo-400 hover:underline cursor-pointer"
+                    className="text-[#0A84FF] hover:underline cursor-pointer"
                   >
                     Mostra tutte
                   </button>
@@ -1009,19 +1144,19 @@ export function DashboardPage() {
                       onClick={() => setDrillSubId(active ? 'ALL' : sub.id)}
                       className={`w-full text-left rounded-xl border p-2.5 transition cursor-pointer ${
                         active
-                          ? 'bg-indigo-500/15 border-indigo-500/40'
-                          : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
+                          ? 'bg-[#0A84FF]/15 border-[#0A84FF]/40'
+                          : 'bg-white/[0.03] border-white/[0.06] hover:border-white/15'
                       }`}
                     >
                       <div className="flex items-center justify-between text-xs mb-1">
                         <span className="font-medium text-white">
-                          {sub.name} <span className="text-slate-500">({sub.count})</span>
+                          {sub.name} <span className="text-zinc-500">({sub.count})</span>
                         </span>
-                        <span className="font-mono text-slate-200">
-                          {formatEur(sub.total)} ({pct.toFixed(1)}%)
+                        <span className="lg-num text-zinc-200">
+                          <span className="privacy-blur">{formatEur(sub.total)}</span> ({pct.toFixed(1)}%)
                         </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                      <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
                         <div
                           className="h-full rounded-full"
                           style={{ width: `${Math.min(100, pct)}%`, backgroundColor: drillCategory.color }}
@@ -1037,18 +1172,18 @@ export function DashboardPage() {
             <div className="h-44">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={drillData.monthlySeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} />
-                  <YAxis stroke="#94a3b8" fontSize={11} />
+                  <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
+                  <XAxis dataKey="month" stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0f172a',
-                      borderColor: '#334155',
-                      borderRadius: '12px',
-                      color: '#f8fafc',
+                      backgroundColor: '#16161b',
+                      borderColor: 'rgba(255,255,255,0.14)',
+                      borderRadius: '14px',
+                      color: '#f4f4f5',
                     }}
-                    itemStyle={{ color: '#f8fafc' }}
-                    labelStyle={{ color: '#94a3b8' }}
+                    itemStyle={{ color: '#f4f4f5' }}
+                    labelStyle={{ color: '#a1a1aa' }}
                     formatter={(val: number) => formatEur(val)}
                   />
                   <Bar dataKey="amount" name={drillCategory.name} fill={drillCategory.color} radius={[4, 4, 0, 0]} />
@@ -1058,20 +1193,20 @@ export function DashboardPage() {
 
             {/* Latest movements in category/subcategory */}
             <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-              <div className="text-xs font-medium text-slate-400 mb-1">Ultimi movimenti</div>
+              <div className="text-xs font-medium text-zinc-400 mb-1">Ultimi movimenti</div>
               {drillData.filteredList.slice(0, 20).map((e) => (
                 <div
                   key={e.id}
-                  className="flex items-center justify-between rounded-lg bg-slate-950/70 border border-slate-800/80 px-3 py-2 text-xs"
+                  className="flex items-center justify-between rounded-xl lg-card-nested px-3 py-2 text-xs"
                 >
                   <div className="min-w-0 pr-2">
-                    <div className="text-slate-200 font-medium truncate">
+                    <div className="text-zinc-200 font-medium truncate">
                       {e.subcategory_id ? drillData.subMap.get(e.subcategory_id)?.name : 'Generale'}
                       {e.notes ? ` • ${e.notes}` : ''}
                     </div>
-                    <div className="text-[11px] text-slate-500 font-mono">{e.expense_date}</div>
+                    <div className="text-[11px] text-zinc-500 lg-num">{e.expense_date}</div>
                   </div>
-                  <div className="font-mono font-semibold text-white shrink-0">
+                  <div className="lg-num privacy-blur font-semibold text-white shrink-0">
                     {formatEur(e.amount)}
                   </div>
                 </div>

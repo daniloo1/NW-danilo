@@ -284,7 +284,7 @@ export function ExpensesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Gestione Spese</h1>
-          <p className="text-sm text-slate-400">
+          <p className="hidden sm:block text-sm text-zinc-400">
             Inserimento rapido con tendina dipendente e gestione spese mensili ricorrenti
           </p>
         </div>
@@ -456,12 +456,12 @@ export function ExpensesPage() {
                 />
               </div>
               <div className="flex items-center gap-4 text-sm">
-                <span className="text-slate-400">
-                  Movimenti: <strong className="text-white">{filteredExpenses.length}</strong>
+                <span className="text-zinc-400">
+                  Movimenti: <strong className="text-white lg-num">{filteredExpenses.length}</strong>
                 </span>
-                <span className="text-slate-400">
+                <span className="text-zinc-400">
                   Totale filtrato:{' '}
-                  <strong className="text-indigo-300 font-mono">{formatEur(filteredTotal)}</strong>
+                  <strong className="text-[#0A84FF] lg-num privacy-blur">{formatEur(filteredTotal)}</strong>
                 </span>
               </div>
             </div>
@@ -531,7 +531,7 @@ export function ExpensesPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="font-mono font-bold text-white text-sm mr-1">
+                      <span className="lg-num privacy-blur font-bold text-white text-sm mr-1">
                         {formatEur(e.amount)}
                       </span>
                       <button
@@ -634,7 +634,7 @@ export function ExpensesPage() {
                             <span>{e.notes ?? ''}</span>
                           </div>
                         </td>
-                        <td className="py-2.5 text-right font-mono font-semibold text-white">
+                        <td className="py-2.5 text-right lg-num privacy-blur font-semibold text-white">
                           {formatEur(e.amount)}
                         </td>
                         <td className="py-2.5 text-right">
@@ -845,7 +845,7 @@ export function ExpensesPage() {
                           <td className="py-3 font-mono text-xs text-slate-400">
                             {rec.end_date ?? 'Senza scadenza'}
                           </td>
-                          <td className="py-3 text-right font-mono font-semibold text-white">
+                          <td className="py-3 text-right lg-num privacy-blur font-semibold text-white">
                             {formatEur(rec.amount)}
                           </td>
                           <td className="py-3 text-right">
@@ -884,15 +884,19 @@ export function ExpensesPage() {
 
       {/* Edit Modal */}
       {editingExp && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setEditingExp(null)}
+        >
           <form
             onSubmit={handleUpdateExpense}
-            className="lg-popover w-full max-w-md rounded-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+            className="lg-popover lg-animate-pop w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
           >
             <h3 className="text-lg font-bold text-white">Modifica Spesa</h3>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Data</label>
+                <label className="block text-xs text-zinc-400 mb-1">Data</label>
                 <input
                   type="date"
                   value={editingExp.expense_date}
@@ -901,7 +905,7 @@ export function ExpensesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Categoria</label>
+                <label className="block text-xs text-zinc-400 mb-1">Categoria</label>
                 <LiquidSelect
                   value={editingExp.category_id}
                   onChange={(nextCat) => {
@@ -917,7 +921,7 @@ export function ExpensesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Sottocategoria</label>
+                <label className="block text-xs text-zinc-400 mb-1">Sottocategoria</label>
                 <LiquidSelect
                   value={editingExp.subcategory_id ?? ''}
                   onChange={(val) =>
@@ -931,7 +935,7 @@ export function ExpensesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Metodo</label>
+                <label className="block text-xs text-zinc-400 mb-1">Metodo</label>
                 <LiquidSelect
                   value={editingExp.payment_method_id ?? ''}
                   onChange={(val) =>
@@ -942,22 +946,22 @@ export function ExpensesPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Importo (€)</label>
+                <label className="block text-xs text-zinc-400 mb-1">Importo (€)</label>
                 <input
                   type="number"
                   step="0.01"
                   value={editingExp.amount}
                   onChange={(e) => setEditingExp({ ...editingExp, amount: Number(e.target.value) })}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white font-mono"
+                  className="lg-input w-full px-3 py-2 text-sm lg-num"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Note</label>
+                <label className="block text-xs text-zinc-400 mb-1">Note</label>
                 <input
                   type="text"
                   value={editingExp.notes ?? ''}
                   onChange={(e) => setEditingExp({ ...editingExp, notes: e.target.value })}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"
+                  className="lg-input w-full px-3 py-2 text-sm"
                 />
               </div>
             </div>
@@ -965,13 +969,13 @@ export function ExpensesPage() {
               <button
                 type="button"
                 onClick={() => setEditingExp(null)}
-                className="px-4 py-2 rounded-xl bg-slate-800 text-sm text-slate-300 cursor-pointer"
+                className="lg-btn lg-btn-secondary px-4 py-2 text-sm"
               >
                 Annulla
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-500 text-sm font-semibold text-white cursor-pointer"
+                className="lg-btn lg-btn-primary px-4 py-2 text-sm"
               >
                 Salva modifiche
               </button>

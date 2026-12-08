@@ -129,12 +129,12 @@ export function PacSimulator() {
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <Calculator className="h-4 w-4 text-indigo-400" />
+              <Calculator className="h-4 w-4 text-[#0A84FF]" />
               Simulatore &ldquo;Cosa succede se...&rdquo; (PAC &amp; Tredicesima)
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-zinc-400">
               Capitale iniziale e PAC precompilati dai tuoi dati reali (effettivo attuale:{' '}
-              <strong className="text-slate-200">{formatEur(actualDefaults.capital, 0)}</strong>)
+              <strong className="text-zinc-200 lg-num privacy-blur">{formatEur(actualDefaults.capital, 0)}</strong>)
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -156,7 +156,7 @@ export function PacSimulator() {
                   preset === 'long_term' ? 'lg-segmented-btn-active' : ''
                 }`}
               >
-                <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+                <TrendingUp className="h-3.5 w-3.5 text-[#30D158]" />
                 Long-Term
               </button>
               <button
@@ -166,7 +166,7 @@ export function PacSimulator() {
                   preset === 'total' ? 'lg-segmented-btn-active' : ''
                 }`}
               >
-                <Layers className="h-3.5 w-3.5 text-indigo-400" />
+                <Layers className="h-3.5 w-3.5 text-[#0A84FF]" />
                 Patrimonio Totale
               </button>
             </div>
@@ -187,7 +187,7 @@ export function PacSimulator() {
         {/* Inputs Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">
+            <label className="block text-[11px] text-zinc-400 mb-1">
               Capitale iniziale (€)
             </label>
             <input
@@ -198,11 +198,11 @@ export function PacSimulator() {
                 setUserEdited(true);
                 setInitialCapital(e.target.value);
               }}
-              className="lg-input w-full px-3 py-2 text-sm font-mono"
+              className="lg-input w-full px-3 py-2 text-sm lg-num"
             />
           </div>
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">PAC mensile (€)</label>
+            <label className="block text-[11px] text-zinc-400 mb-1">PAC mensile (€)</label>
             <input
               type="number"
               inputMode="decimal"
@@ -211,11 +211,11 @@ export function PacSimulator() {
                 setUserEdited(true);
                 setMonthlyPac(e.target.value);
               }}
-              className="lg-input w-full px-3 py-2 text-sm font-mono"
+              className="lg-input w-full px-3 py-2 text-sm lg-num"
             />
           </div>
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Extra Tredicesima/anno (€)</label>
+            <label className="block text-[11px] text-zinc-400 mb-1">Extra Tredicesima/anno (€)</label>
             <input
               type="number"
               inputMode="decimal"
@@ -224,11 +224,11 @@ export function PacSimulator() {
                 setUserEdited(true);
                 setAnnualExtra(e.target.value);
               }}
-              className="lg-input w-full px-3 py-2 text-sm font-mono"
+              className="lg-input w-full px-3 py-2 text-sm lg-num"
             />
           </div>
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Rendimento annuo (%)</label>
+            <label className="block text-[11px] text-zinc-400 mb-1">Rendimento annuo (%)</label>
             <input
               type="number"
               inputMode="decimal"
@@ -238,11 +238,11 @@ export function PacSimulator() {
                 setUserEdited(true);
                 setAnnualReturnPct(e.target.value);
               }}
-              className="lg-input w-full px-3 py-2 text-sm font-mono"
+              className="lg-input w-full px-3 py-2 text-sm lg-num"
             />
           </div>
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Orizzonte: {years} anni</label>
+            <label className="block text-[11px] text-zinc-400 mb-1">Orizzonte: {years} anni</label>
             <input
               type="range"
               min={1}
@@ -252,11 +252,11 @@ export function PacSimulator() {
                 setUserEdited(true);
                 setYears(Number(e.target.value));
               }}
-              className="w-full accent-indigo-500 mt-3 cursor-pointer"
+              className="w-full accent-[#0A84FF] mt-3 cursor-pointer"
             />
           </div>
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Target (€)</label>
+            <label className="block text-[11px] text-zinc-400 mb-1">Target (€)</label>
             <input
               type="number"
               inputMode="decimal"
@@ -265,7 +265,7 @@ export function PacSimulator() {
                 setUserEdited(true);
                 setTargetAmount(e.target.value);
               }}
-              className="lg-input w-full px-3 py-2 text-sm font-mono"
+              className="lg-input w-full px-3 py-2 text-sm lg-num"
             />
           </div>
         </div>
@@ -273,26 +273,26 @@ export function PacSimulator() {
         {/* Result KPIs */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="lg-card-nested p-3.5">
-            <div className="text-[11px] text-slate-400">Valore Finale ({years} anni)</div>
-            <div className="text-lg font-bold text-white font-mono mt-0.5">
+            <div className="text-[11px] text-zinc-400">Valore Finale ({years} anni)</div>
+            <div className="text-lg font-bold text-white lg-num privacy-blur mt-0.5">
               {formatEur(sim.finalValue, 0)}
             </div>
           </div>
           <div className="lg-card-nested p-3.5">
-            <div className="text-[11px] text-slate-400">Capitale Totale Versato</div>
-            <div className="text-lg font-bold text-slate-200 font-mono mt-0.5">
+            <div className="text-[11px] text-zinc-400">Capitale Totale Versato</div>
+            <div className="text-lg font-bold text-zinc-200 lg-num privacy-blur mt-0.5">
               {formatEur(sim.totalContributed, 0)}
             </div>
           </div>
           <div className="lg-card-nested p-3.5">
-            <div className="text-[11px] text-slate-400">Interessi / Rendimento</div>
-            <div className="text-lg font-bold text-emerald-400 font-mono mt-0.5">
+            <div className="text-[11px] text-zinc-400">Interessi / Rendimento</div>
+            <div className="text-lg font-bold text-[#30D158] lg-num privacy-blur mt-0.5">
               +{formatEur(sim.totalGain, 0)}
             </div>
           </div>
           <div className="lg-card-nested p-3.5">
-            <div className="text-[11px] text-slate-400">Raggiungimento Target</div>
-            <div className="text-lg font-bold text-sky-300 font-mono mt-0.5">
+            <div className="text-[11px] text-zinc-400">Raggiungimento Target</div>
+            <div className="text-lg font-bold text-[#0A84FF] lg-num mt-0.5">
               {sim.monthsToTarget === null
                 ? `Oltre ${years} anni`
                 : sim.monthsToTarget === 0
@@ -308,29 +308,29 @@ export function PacSimulator() {
             <AreaChart data={sim.points}>
               <defs>
                 <linearGradient id="simValGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#30D158" stopOpacity={0.28} />
+                  <stop offset="95%" stopColor="#30D158" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-              <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} />
-              <YAxis stroke="#94a3b8" fontSize={11} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
+              <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
+              <XAxis dataKey="label" stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} />
+              <YAxis stroke="#71717a" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#0f172a',
-                  borderColor: '#334155',
-                  borderRadius: '12px',
-                  color: '#f8fafc',
+                  backgroundColor: '#16161b',
+                  borderColor: 'rgba(255,255,255,0.14)',
+                  borderRadius: '14px',
+                  color: '#f4f4f5',
                 }}
-                itemStyle={{ color: '#f8fafc' }}
-                labelStyle={{ color: '#94a3b8' }}
+                itemStyle={{ color: '#f4f4f5' }}
+                labelStyle={{ color: '#a1a1aa' }}
                 formatter={(val: number) => formatEur(val, 0)}
               />
               <Area
                 type="monotone"
                 dataKey="value"
                 name="Valore Stimato"
-                stroke="#10b981"
+                stroke="#30D158"
                 strokeWidth={2.5}
                 fill="url(#simValGrad)"
               />
@@ -338,7 +338,7 @@ export function PacSimulator() {
                 type="monotone"
                 dataKey="contributed"
                 name="Totale Versato"
-                stroke="#6366f1"
+                stroke="#0A84FF"
                 strokeWidth={2}
                 fill="transparent"
               />

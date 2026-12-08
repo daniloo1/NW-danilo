@@ -4,6 +4,7 @@ import { useFinance } from '../context/FinanceContext';
 import { supabase } from '../lib/supabase';
 import { formatEur, MONTH_LABELS } from '../lib/financeMath';
 import { LiquidSelect } from '../components/LiquidSelect';
+import { EurAmount } from '../components/EurAmount';
 
 export function IncomePage() {
   const { userId, incomes, reloadAll } = useFinance();
@@ -81,7 +82,7 @@ export function IncomePage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Stipendi &amp; Entrate Extra</h1>
-          <p className="text-sm text-slate-400">
+          <p className="hidden sm:block text-sm text-zinc-400">
             Modifica direttamente gli importi mensili di stipendio netto e bonus/rimborsi
           </p>
         </div>
@@ -108,36 +109,54 @@ export function IncomePage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="lg-card p-4">
-          <div className="text-xs text-slate-400">Totale Stipendi {selectedYear}</div>
-          <div className="text-xl font-bold text-white mt-1">{formatEur(stats.salSum)}</div>
-          <div className="text-xs text-slate-500 mt-0.5">Media: {formatEur(stats.salAvg)}/mese</div>
+          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Totale Stipendi {selectedYear}</div>
+          <div className="mt-1">
+            <EurAmount value={stats.salSum} className="text-xl font-bold text-white" />
+          </div>
+          <div className="text-xs text-zinc-500 mt-0.5">
+            Media: <span className="lg-num privacy-blur">{formatEur(stats.salAvg)}</span>/mese
+          </div>
         </div>
         <div className="lg-card p-4">
-          <div className="text-xs text-slate-400">Entrate Extra {selectedYear}</div>
-          <div className="text-xl font-bold text-indigo-300 mt-1">{formatEur(stats.extSum)}</div>
+          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Entrate Extra {selectedYear}</div>
+          <div className="mt-1">
+            <EurAmount
+              value={stats.extSum}
+              className="text-xl font-bold text-[#0A84FF]"
+              decimalClassName="text-[0.68em] text-[#0A84FF]/70 font-medium"
+            />
+          </div>
         </div>
         <div className="lg-card p-4">
-          <div className="text-xs text-slate-400">Entrate Totali {selectedYear}</div>
-          <div className="text-xl font-bold text-emerald-400 mt-1">{formatEur(stats.totSum)}</div>
-          <div className="text-xs text-slate-500 mt-0.5">Media: {formatEur(stats.totAvg)}/mese</div>
+          <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Entrate Totali {selectedYear}</div>
+          <div className="mt-1">
+            <EurAmount
+              value={stats.totSum}
+              className="text-xl font-bold text-[#30D158]"
+              decimalClassName="text-[0.68em] text-[#30D158]/75 font-medium"
+            />
+          </div>
+          <div className="text-xs text-zinc-500 mt-0.5">
+            Media: <span className="lg-num privacy-blur">{formatEur(stats.totAvg)}</span>/mese
+          </div>
         </div>
       </div>
 
       <div className="lg-card p-5 overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
-            <tr className="border-b border-slate-800 text-xs text-slate-400">
+            <tr className="border-b border-white/[0.08] text-xs text-zinc-400">
               <th className="pb-3">Mese</th>
               <th className="pb-3">Stipendio Netto (€)</th>
               <th className="pb-3">Entrate Extra (€)</th>
               <th className="pb-3 text-right">Totale Mese</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/60">
+          <tbody className="divide-y divide-white/[0.06]">
             {MONTH_LABELS.map((lbl, idx) => {
               const m = idx + 1;
               return (
-                <tr key={lbl} className="hover:bg-slate-800/20">
+                <tr key={lbl} className="hover:bg-white/[0.02]">
                   <td className="py-2.5 font-medium text-white">
                     {lbl} {selectedYear}
                   </td>
@@ -148,7 +167,7 @@ export function IncomePage() {
                       placeholder="0.00"
                       value={getValue(selectedYear, m, 'salary')}
                       onChange={(e) => setValue(selectedYear, m, 'salary', e.target.value)}
-                      className="lg-input w-36 px-3 py-1.5 text-sm font-mono"
+                      className="lg-input w-36 px-3 py-1.5 text-sm lg-num"
                     />
                   </td>
                   <td className="py-2 pr-4">
@@ -158,10 +177,10 @@ export function IncomePage() {
                       placeholder="0.00"
                       value={getValue(selectedYear, m, 'extra')}
                       onChange={(e) => setValue(selectedYear, m, 'extra', e.target.value)}
-                      className="lg-input w-36 px-3 py-1.5 text-sm text-indigo-200 font-mono"
+                      className="lg-input w-36 px-3 py-1.5 text-sm text-[#0A84FF] lg-num"
                     />
                   </td>
-                  <td className="py-2.5 text-right font-mono font-semibold text-emerald-300">
+                  <td className="py-2.5 text-right lg-num privacy-blur font-semibold text-[#30D158]">
                     {formatEur(stats.totals[idx])}
                   </td>
                 </tr>

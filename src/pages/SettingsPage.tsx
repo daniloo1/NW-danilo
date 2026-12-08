@@ -194,7 +194,7 @@ export function SettingsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Impostazioni &amp; Database</h1>
-          <p className="text-sm text-slate-400">
+          <p className="hidden sm:block text-sm text-zinc-400">
             Personalizza obiettivi, tag portafoglio, categorie spese, metodo standard, PIN e backup
           </p>
         </div>

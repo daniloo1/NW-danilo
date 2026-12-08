@@ -87,7 +87,7 @@ export function QuickExpenseModal({ open, onClose, onSaved }: QuickExpenseModalP
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="lg-popover w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 space-y-4 pb-8 sm:pb-6"
+        className="lg-popover lg-animate-sheet w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 space-y-4 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-6"
       >
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
