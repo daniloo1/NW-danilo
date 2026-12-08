@@ -100,3 +100,31 @@ export async function lookupYahooTicker(ticker: string) {
     fxRate: number;
   };
 }
+
+export async function askPortfolioAdvisor(params: {
+  message: string;
+  contextSummary: string;
+  userApiKey?: string;
+}) {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error('Sessione scaduta.');
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/portfolio-advisor`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.message || data.error || 'Errore risposta AI Coach') as Error & {
+      code?: string;
+    };
+    if (data.error === 'MISSING_API_KEY') err.code = 'MISSING_API_KEY';
+    throw err;
+  }
+  return data as { reply: string };
+}

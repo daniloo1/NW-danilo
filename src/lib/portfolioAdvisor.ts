@@ -1,0 +1,530 @@
+import {
+  formatEur,
+  formatPct,
+  type PortfolioPerformanceSummary,
+  type RebalanceItemResult,
+} from './financeMath';
+import type {
+  AllocationScope,
+  Asset,
+  AssetPrice,
+  AssetTransaction,
+  ComputedPosition,
+  InvestorObjective,
+  PacPlan,
+  RiskProfile,
+} from '../types/finance';
+
+export interface AllocationPreset {
+  id: string;
+  name: string;
+  author: string;
+  badge: string;
+  horizon: string;
+  risk: RiskProfile;
+  description: string;
+  targets: Record<string, number>;
+}
+
+export const ALLOCATION_PRESETS: AllocationPreset[] = [
+  {
+    id: 'core_satellite',
+    name: 'Core-Satellite Crescita',
+    author: 'Crescita Long-Term',
+    badge: 'Dinamico',
+    horizon: '10+ anni',
+    risk: 'dinamico',
+    description: 'Forte motore azionario globale con oro difensivo e una piccola quota satellite crypto.',
+    targets: {
+      Azionario: 75,
+      'Oro & ETC': 10,
+      Crypto: 5,
+      'Obbligazioni & Monetario': 10,
+      Liquidità: 0,
+    },
+  },
+  {
+    id: 'classic_60_40',
+    name: '60/40 Classico',
+    author: 'Bogle / Vanguard',
+    badge: 'Bilanciato',
+    horizon: '7–15 anni',
+    risk: 'bilanciato',
+    description: 'Lo standard istituzionale: 60% crescita azionaria e 40% stabilità obbligazionaria/monetaria.',
+    targets: {
+      Azionario: 60,
+      'Oro & ETC': 0,
+      Crypto: 0,
+      'Obbligazioni & Monetario': 40,
+      Liquidità: 0,
+    },
+  },
+  {
+    id: 'golden_butterfly',
+    name: 'Golden Butterfly',
+    author: 'Tyler (Portfolio Charts)',
+    badge: 'Bilanciato',
+    horizon: '5–15 anni',
+    risk: 'bilanciato',
+    description: 'Ottimo compromesso tra crescita e bassa volatilità grazie al 20% in oro come cuscinetto.',
+    targets: {
+      Azionario: 40,
+      'Oro & ETC': 20,
+      Crypto: 0,
+      'Obbligazioni & Monetario': 40,
+      Liquidità: 0,
+    },
+  },
+  {
+    id: 'all_weather',
+    name: 'All Weather',
+    author: 'Ray Dalio',
+    badge: 'Difensivo',
+    horizon: '5–10 anni',
+    risk: 'prudente',
+    description: 'Progettato per resistere a ogni stagione economica (inflazione, recessione, crescita).',
+    targets: {
+      Azionario: 30,
+      'Oro & ETC': 15,
+      Crypto: 0,
+      'Obbligazioni & Monetario': 55,
+      Liquidità: 0,
+    },
+  },
+  {
+    id: 'permanent',
+    name: 'Permanent Portfolio',
+    author: 'Harry Browne',
+    badge: 'Prudente',
+    horizon: '3–10 anni',
+    risk: 'prudente',
+    description: '4 pilastri uguali al 25%: massima semplicità e protezione dagli shock di mercato.',
+    targets: {
+      Azionario: 25,
+      'Oro & ETC': 25,
+      Crypto: 0,
+      'Obbligazioni & Monetario': 25,
+      Liquidità: 25,
+    },
+  },
+  {
+    id: 'house_defensive',
+    name: 'Difensivo / Fondo Casa',
+    author: 'Obiettivo Breve',
+    badge: 'Prudente',
+    horizon: '1–5 anni',
+    risk: 'prudente',
+    description: 'Protezione del capitale con forte quota monetaria (es. XEON) e liquidità pronta all’uso.',
+    targets: {
+      Azionario: 25,
+      'Oro & ETC': 5,
+      Crypto: 0,
+      'Obbligazioni & Monetario': 45,
+      Liquidità: 25,
+    },
+  },
+];
+
+/** Adatta un preset allo scope corrente (se la Liquidità è esclusa, riscala gli altri pesi a 100%). */
+export function adaptPresetToScope(
+  targets: Record<string, number>,
+  includeLiquidity: boolean,
+): Record<string, number> {
+  if (includeLiquidity) return { ...targets };
+  const keys = Object.keys(targets).filter((k) => k !== 'Liquidità');
+  const nonLiqSum = keys.reduce((acc, k) => acc + (targets[k] ?? 0), 0);
+  const next: Record<string, number> = { Liquidità: 0 };
+  if (nonLiqSum <= 0) {
+    keys.forEach((k) => {
+      next[k] = 0;
+    });
+    return next;
+  }
+  let running = 0;
+  keys.forEach((k, idx) => {
+    if (idx === keys.length - 1) {
+      next[k] = Math.max(0, Math.round(100 - running));
+    } else {
+      const scaled = Math.round(((targets[k] ?? 0) / nonLiqSum) * 100);
+      next[k] = scaled;
+      running += scaled;
+    }
+  });
+  return next;
+}
+
+export interface MetricGlossaryItem {
+  id: string;
+  acronym: string;
+  title: string;
+  short: string;
+  detail: string;
+  example: string;
+}
+
+export const METRICS_GLOSSARY: Record<string, MetricGlossaryItem> = {
+  xirr: {
+    id: 'xirr',
+    acronym: 'XIRR / MWR',
+    title: 'Rendimento Annuo Pesato sul Capitale (Money-Weighted Return)',
+    short: 'Misura il rendimento annualizzato reale dei tuoi soldi tenendo conto di date e importi di ogni versamento/vendita.',
+    detail:
+      'A differenza del semplice P&L %, lo XIRR pesa di più i periodi in cui avevi più capitale investito e annualizza il risultato. Per questo, su orizzonti brevi (es. 4–8 mesi di giacenza media), anche un -3% momentaneo può apparire come -6% annualizzato.',
+    example: 'Versi 1.000 € a gennaio e a fine anno valgono 1.100 € → XIRR = +10,0%/anno.',
+  },
+  twr: {
+    id: 'twr',
+    acronym: 'TWR / Dietz',
+    title: 'Rendimento Pesato nel Tempo (Time-Weighted / Modified Dietz)',
+    short: 'Misura la performance pura del portafoglio nel singolo anno selezionato, isolata dalla tempistica dei versamenti.',
+    detail:
+      'Confronta il valore iniziale dell’anno + i flussi netti pesati per i giorni di permanenza con il valore attuale. È il metro usato dai fondi di investimento per confrontarsi in modo equo con gli indici di mercato.',
+    example: 'Utile per confrontare il tuo anno 2026 o 2027 con l’andamento puro di MSCI World.',
+  },
+  realReturn: {
+    id: 'realReturn',
+    acronym: 'Rendimento Reale',
+    title: 'Rendimento Reale (al netto dell’inflazione)',
+    short: 'Indica quanto è cresciuto davvero il tuo potere d’acquisto togliendo l’inflazione annua stimata.',
+    detail:
+      'Formula approssimata: XIRR − Inflazione %. Se il portafoglio cresce meno dell’inflazione, in termini reali stai perdendo potere d’acquisto anche se il saldo nominale sale.',
+    example: 'XIRR +7,0% con inflazione 2,2% → Rendimento reale +4,8%/anno.',
+  },
+  benchmark: {
+    id: 'benchmark',
+    acronym: 'Delta vs MSCI',
+    title: 'Scostamento (Alfa) rispetto al Benchmark MSCI World',
+    short: 'Differenza in punti percentuali tra il tuo XIRR e il rendimento medio annuo del benchmark azionario globale (es. IWDA).',
+    detail:
+      'Un portafoglio diversificato con XEON, oro o obbligazioni ha meno volatilità di un 100% azionario: nei mercati toro può rendere meno di MSCI World, ma protegge meglio nei ribassi.',
+    example: 'Tuo XIRR +9% vs MSCI +8,5% → Delta +0,5% (stai battendo il benchmark).',
+  },
+  pmc: {
+    id: 'pmc',
+    acronym: 'PMC',
+    title: 'Prezzo Medio di Carico',
+    short: 'Il prezzo medio ponderato a cui hai acquistato le quote che detieni oggi in portafoglio.',
+    detail:
+      'Serve per calcolare il P&L non realizzato: (Prezzo Live − PMC) × Quote. Le vendite parziali non modificano il PMC delle quote rimaste.',
+    example: 'Compri 1 quota a 100 € e 1 quota a 120 € → PMC = 110 €.',
+  },
+  rebalance: {
+    id: 'rebalance',
+    acronym: 'Ribilanciamento',
+    title: 'Ribilanciamento Smart (senza vendere)',
+    short: 'Indirizza i nuovi versamenti (PAC / liquidità) solo verso gli asset o classi sottopeso rispetto al target.',
+    detail:
+      'Evita di vendere strumenti in guadagno (risparmiando commissioni e tasse sulle plusvalenze del 26%/12,5%) e ti fa comprare automaticamente di più ciò che al momento pesa meno.',
+    example: 'Se Azionario è al 45% ma il target è 60%, il prossimo versamento andrà in Azionario finché non torna al 60%.',
+  },
+};
+
+export interface DataQualityDiagnostic {
+  severity: 'info' | 'warning';
+  title: string;
+  detail: string;
+}
+
+export interface PortfolioDiagnosticsResult {
+  xirrExplanation: string;
+  topDrags: { name: string; pnlEur: number; pnlPct: number }[];
+  topWinners: { name: string; pnlEur: number; pnlPct: number }[];
+  issues: DataQualityDiagnostic[];
+}
+
+/**
+ * Controlla la qualità dei dati (prezzi mancanti/vecchi, asset vuoti, concentrazione)
+ * e spiega in modo trasparente perché l'XIRR è positivo o negativo.
+ */
+export function analyzePortfolioDataQuality(params: {
+  assets: Asset[];
+  activePositions: ComputedPosition[];
+  assetPrices: AssetPrice[];
+  assetTransactions: AssetTransaction[];
+  perf: PortfolioPerformanceSummary;
+  nowMs?: number;
+}): PortfolioDiagnosticsResult {
+  const { assets, activePositions, assetPrices, assetTransactions, perf } = params;
+  const nowMs = params.nowMs ?? Date.now();
+  const issues: DataQualityDiagnostic[] = [];
+
+  const priceMap = new Map(assetPrices.map((p) => [p.asset_id, p]));
+  const txCountByAsset = new Map<string, number>();
+  for (const tx of assetTransactions) {
+    txCountByAsset.set(tx.asset_id, (txCountByAsset.get(tx.asset_id) ?? 0) + 1);
+  }
+
+  // 1. Missing or zero prices on active positions
+  const missingPriceAssets = activePositions.filter((p) => p.livePriceEur <= 0);
+  if (missingPriceAssets.length > 0) {
+    issues.push({
+      severity: 'warning',
+      title: 'Prezzi live mancanti',
+      detail: `Gli asset ${missingPriceAssets.map((p) => p.asset.name).join(', ')} hanno prezzo 0 € e falsano al ribasso Valore Live e XIRR. Premi "Aggiorna Prezzi Live".`,
+    });
+  }
+
+  // 2. Stale prices (> 7 days)
+  const staleAssets = activePositions.filter((p) => {
+    const pr = priceMap.get(p.asset.id);
+    if (!pr?.updated_at) return true;
+    const ageDays = (nowMs - new Date(pr.updated_at).getTime()) / 86_400_000;
+    return ageDays > 7;
+  });
+  if (staleAssets.length > 0) {
+    issues.push({
+      severity: 'info',
+      title: 'Prezzi non aggiornati da oltre 7 giorni',
+      detail: `${staleAssets.length} strumenti (${staleAssets.slice(0, 3).map((a) => a.asset.name).join(', ')}) hanno quotazioni datate.`,
+    });
+  }
+
+  // 3. Empty active assets (0 qty and 0 transactions — e.g. duplicates)
+  const emptyAssets = assets.filter(
+    (a) => a.status === 'active' && (txCountByAsset.get(a.id) ?? 0) === 0,
+  );
+  if (emptyAssets.length > 0) {
+    issues.push({
+      severity: 'info',
+      title: 'Asset vuoti / duplicati rilevati',
+      detail: `Presenti ${emptyAssets.length} asset attivi senza movimenti (${emptyAssets.map((a) => a.name).join(', ')}). Non alterano l'XIRR ma puoi pulirli per ordine.`,
+    });
+  }
+
+  // 4. Single-stock / Crypto concentration > 15%
+  const totalInv = activePositions.reduce((a, p) => a + p.marketValueEur, 0);
+  const concentrated = activePositions.filter(
+    (p) =>
+      totalInv > 0 &&
+      (p.asset.asset_type === 'Azione' || p.asset.asset_type === 'Crypto') &&
+      p.marketValueEur / totalInv > 0.15,
+  );
+  if (concentrated.length > 0) {
+    issues.push({
+      severity: 'warning',
+      title: 'Concentrazione elevata su titoli singoli / Crypto',
+      detail: `${concentrated.map((p) => `${p.asset.name} (${((p.marketValueEur / totalInv) * 100).toFixed(1)}%)`).join(', ')} superano il 15% del portafoglio investito.`,
+    });
+  }
+
+  // Top drags & top winners explanation
+  const sortedByPnl = [...activePositions].sort((a, b) => a.unrealizedPnlEur - b.unrealizedPnlEur);
+  const topDrags = sortedByPnl
+    .filter((p) => p.unrealizedPnlEur < -1)
+    .slice(0, 3)
+    .map((p) => ({ name: p.asset.name, pnlEur: p.unrealizedPnlEur, pnlPct: p.unrealizedPnlPct }));
+  const topWinners = [...activePositions]
+    .sort((a, b) => b.unrealizedPnlEur - a.unrealizedPnlEur)
+    .filter((p) => p.unrealizedPnlEur > 1)
+    .slice(0, 3)
+    .map((p) => ({ name: p.asset.name, pnlEur: p.unrealizedPnlEur, pnlPct: p.unrealizedPnlPct }));
+
+  const netUnrealized = activePositions.reduce((acc, p) => acc + p.unrealizedPnlEur, 0);
+  const totalCost = activePositions.reduce((acc, p) => acc + p.costBasisEur, 0);
+  const simplePct = totalCost > 0 ? netUnrealized / totalCost : 0;
+
+  let xirrExplanation = 'Dati coerenti: nessun prezzo mancante rilevato.';
+  if (perf.xirr !== null) {
+    const dragsText =
+      topDrags.length > 0
+        ? topDrags.map((d) => `${d.name} (${formatEur(d.pnlEur, 0)}, ${formatPct(d.pnlPct)})`).join(', ')
+        : 'nessun asset in calo significativo';
+    const winnersText =
+      topWinners.length > 0
+        ? topWinners.map((w) => `${w.name} (+${formatEur(w.pnlEur, 0)}, ${formatPct(w.pnlPct)})`).join(', ')
+        : 'nessun asset in guadagno rilevante';
+
+    if (perf.xirr < 0) {
+      xirrExplanation = `Il P&L aperto complessivo è ${formatEur(netUnrealized, 0)} (${formatPct(simplePct)}), ma l'annualizzazione sui versamenti recenti porta l'XIRR a ${formatPct(perf.xirr)}. Pesa soprattutto il calo di ${dragsText}, parzialmente compensato da ${winnersText}.`;
+    } else {
+      xirrExplanation = `Il portafoglio è in guadagno aperto di +${formatEur(netUnrealized, 0)} (${formatPct(simplePct)}), pari a un XIRR di ${formatPct(perf.xirr)}/anno. Trainano la performance ${winnersText}.`;
+    }
+  }
+
+  return { xirrExplanation, topDrags, topWinners, issues };
+}
+
+export interface DynamicAdviceItem {
+  tag: string;
+  title: string;
+  detail: string;
+  tone: 'positive' | 'warning' | 'neutral';
+}
+
+export function generateDynamicAdvice(params: {
+  objective: InvestorObjective;
+  riskProfile: RiskProfile;
+  horizonYears: number;
+  scope: AllocationScope;
+  totalNetWorth: number;
+  totalLiquidity: number;
+  houseFundTotal: number;
+  houseGoal: number;
+  rebalancePlan: RebalanceItemResult[];
+  depositEur: number;
+}): { recommendedPresetId: string; actions: DynamicAdviceItem[] } {
+  const {
+    objective,
+    riskProfile,
+    horizonYears,
+    scope,
+    totalNetWorth,
+    totalLiquidity,
+    houseFundTotal,
+    houseGoal,
+    rebalancePlan,
+    depositEur,
+  } = params;
+
+  let recommendedPresetId = 'core_satellite';
+  if (objective === 'house' || horizonYears <= 4) {
+    recommendedPresetId = 'house_defensive';
+  } else if (riskProfile === 'prudente') {
+    recommendedPresetId = 'all_weather';
+  } else if (riskProfile === 'bilanciato' || objective === 'hybrid') {
+    recommendedPresetId = horizonYears >= 8 ? 'classic_60_40' : 'golden_butterfly';
+  }
+
+  const actions: DynamicAdviceItem[] = [];
+
+  // 1. Top underweight action
+  const topUnderweight = [...rebalancePlan]
+    .filter((r) => r.suggestedDepositEur >= 10)
+    .sort((a, b) => b.suggestedDepositEur - a.suggestedDepositEur);
+  if (topUnderweight.length > 0 && depositEur > 0) {
+    const summary = topUnderweight
+      .slice(0, 3)
+      .map((r) => `${r.label} (+${formatEur(r.suggestedDepositEur, 0)})`)
+      .join(' • ');
+    actions.push({
+      tag: 'Prossimo Versamento',
+      title: `Indirizza ${formatEur(depositEur, 0)} sulle aree sottopeso`,
+      detail: `Senza vendere nulla, il riparto ottimale è: ${summary}.`,
+      tone: 'positive',
+    });
+  }
+
+  // 2. Scope insight (Fondo Casa vs Long-Term)
+  const liqRatio = totalNetWorth > 0 ? totalLiquidity / totalNetWorth : 0;
+  if (scope === 'total' && liqRatio > 0.35 && objective !== 'house') {
+    actions.push({
+      tag: 'Liquidità & Scope',
+      title: `Liquidità al ${(liqRatio * 100).toFixed(1)}% del patrimonio`,
+      detail:
+        'La liquidità (incluso eventuale Fondo Casa) sta pesando molto sulle percentuali. Passa allo scope "Solo Long-Term" per bilanciare meglio la parte di crescita.',
+      tone: 'warning',
+    });
+  }
+
+  // 3. House goal progress
+  if ((objective === 'house' || objective === 'hybrid') && houseGoal > 0) {
+    const pct = Math.min(100, (houseFundTotal / houseGoal) * 100);
+    const rem = Math.max(0, houseGoal - houseFundTotal);
+    actions.push({
+      tag: 'Obiettivo Casa',
+      title: `Fondo Casa al ${pct.toFixed(1)}% (${formatEur(houseFundTotal, 0)} / ${formatEur(houseGoal, 0)})`,
+      detail:
+        rem > 0
+          ? `Mancano ${formatEur(rem, 0)}. Mantieni questa quota su strumenti a bassissima volatilità (es. XEON o conto remunerato).`
+          : 'Target Fondo Casa raggiunto! Puoi dirottare il surplus mensile sul portafoglio Long-Term.',
+      tone: rem === 0 ? 'positive' : 'neutral',
+    });
+  }
+
+  // 4. Recommended preset alignment
+  const recPreset = ALLOCATION_PRESETS.find((p) => p.id === recommendedPresetId);
+  if (recPreset) {
+    actions.push({
+      tag: 'Strategia Consigliata',
+      title: `Preset ideale per te: ${recPreset.name}`,
+      detail: `In base a obiettivo (${objective === 'house' ? 'Casa' : objective === 'hybrid' ? 'Ibrido Casa + Long-Term' : 'Crescita Long-Term'}), orizzonte ${horizonYears} anni e profilo ${riskProfile}: ${recPreset.description}`,
+      tone: 'neutral',
+    });
+  }
+
+  return { recommendedPresetId, actions };
+}
+
+/** Genera un briefing Markdown completo pronto da incollare nella chat Antigravity. */
+export function buildAntigravityBriefing(params: {
+  selectedYear: number;
+  objective: InvestorObjective;
+  riskProfile: RiskProfile;
+  horizonYears: number;
+  scope: AllocationScope;
+  totalNetWorth: number;
+  totalLiquidity: number;
+  totalInvestmentsValue: number;
+  houseFundTotal: number;
+  houseGoal: number;
+  nwGoal: number;
+  perf: PortfolioPerformanceSummary;
+  activePositions: ComputedPosition[];
+  pacPlans: PacPlan[];
+  rebalancePlan: RebalanceItemResult[];
+  depositEur: number;
+  diagnostics: PortfolioDiagnosticsResult;
+}): string {
+  const {
+    selectedYear,
+    objective,
+    riskProfile,
+    horizonYears,
+    scope,
+    totalNetWorth,
+    totalLiquidity,
+    totalInvestmentsValue,
+    houseFundTotal,
+    houseGoal,
+    nwGoal,
+    perf,
+    activePositions,
+    pacPlans,
+    rebalancePlan,
+    depositEur,
+    diagnostics,
+  } = params;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const pacMonthly = pacPlans
+    .filter((p) => p.is_active)
+    .reduce((acc, p) => acc + Number(p.monthly_amount_eur), 0);
+
+  const lines: string[] = [
+    `# Aggiornamento Portafoglio NW Danilo (${today})`,
+    '',
+    '## 1. Profilo & Obiettivo',
+    `- **Anno focus**: ${selectedYear}`,
+    `- **Obiettivo**: ${objective === 'house' ? 'Fondo Casa' : objective === 'hybrid' ? 'Ibrido (Casa + Long-Term)' : 'Crescita Long-Term'} | **Orizzonte**: ${horizonYears} anni | **Rischio**: ${riskProfile}`,
+    `- **Scope allocazione**: ${scope === 'long_term' ? 'Solo Long-Term' : scope === 'investments' ? 'Tutti gli Investimenti' : 'Patrimonio Totale'}`,
+    '',
+    '## 2. Patrimonio & Performance',
+    `- **Patrimonio Netto**: ${formatEur(totalNetWorth)} (Target: ${formatEur(nwGoal, 0)})`,
+    `- **Investimenti Live**: ${formatEur(totalInvestmentsValue)} | **Liquidità**: ${formatEur(totalLiquidity)}`,
+    `- **Fondo Casa**: ${formatEur(houseFundTotal)} / ${formatEur(houseGoal, 0)}`,
+    `- **PAC Mensile attivo**: ${formatEur(pacMonthly, 0)}/mese`,
+    `- **XIRR Annualizzato (MWR)**: ${perf.xirr !== null ? formatPct(perf.xirr) : 'N/D'}`,
+    `- **Rendimento ${selectedYear} (TWR)**: ${perf.yearModifiedDietz !== null ? formatPct(perf.yearModifiedDietz) : 'N/D'} (Versato ${selectedYear}: ${formatEur(perf.yearInvestedEur, 0)})`,
+    '',
+    '## 3. Posizioni Attive',
+    ...activePositions.map(
+      (p) =>
+        `- **${p.asset.name}** (${p.asset.ticker_yahoo}, ${p.asset.goal_tag ?? p.asset.bucket ?? 'long_term'}): Valore ${formatEur(p.marketValueEur)} | PMC ${formatEur(p.avgCostEur)} | Live ${formatEur(p.livePriceEur)} | P&L ${p.unrealizedPnlEur >= 0 ? '+' : ''}${formatEur(p.unrealizedPnlEur)} (${formatPct(p.unrealizedPnlPct)})`,
+    ),
+    '',
+    `## 4. Allocazione Attuale vs Target (Versamento ${formatEur(depositEur, 0)})`,
+    ...rebalancePlan.map(
+      (r) =>
+        `- **${r.label}**: Attuale ${r.currentPct.toFixed(1)}% vs Target ${r.targetPct}% (Drift ${r.driftPct >= 0 ? '+' : ''}${r.driftPct.toFixed(1)}%) → Consigliato: +${formatEur(r.suggestedDepositEur, 0)}`,
+    ),
+    '',
+    '## 5. Diagnostica Automatica',
+    `- ${diagnostics.xirrExplanation}`,
+    ...diagnostics.issues.map((i) => `- [${i.severity.toUpperCase()}] ${i.title}: ${i.detail}`),
+    '',
+    '---',
+    'Analizza la mia situazione attuale e dimmi come procedere questo mese rispetto al mio obiettivo.',
+  ];
+
+  return lines.join('\n');
+}

@@ -8,6 +8,7 @@ import {
   computeXirr,
   simulatePacProjection,
 } from './financeMath';
+import { adaptPresetToScope, ALLOCATION_PRESETS } from './portfolioAdvisor';
 import type { Asset, AssetPrice, AssetTransaction, Category, Expense, Subcategory } from '../types/finance';
 
 describe('computePortfolioPositions & scalable buy/sell logic', () => {
@@ -238,5 +239,13 @@ describe('computeRebalancePlan', () => {
     expect(plan[0].suggestedDepositEur).toBeCloseTo(0, 2);
     expect(plan[1].suggestedDepositEur).toBeCloseTo(1000, 2);
     expect(plan[1].projectedValueEur).toBeCloseTo(3000, 2);
+  });
+
+  it('adapts presets with liquidity to 100% when liquidity is excluded', () => {
+    const permanent = ALLOCATION_PRESETS.find((p) => p.id === 'permanent')!;
+    const adapted = adaptPresetToScope(permanent.targets, false);
+    const sum = Object.values(adapted).reduce((a, b) => a + b, 0);
+    expect(adapted['Liquidità']).toBe(0);
+    expect(sum).toBe(100);
   });
 });

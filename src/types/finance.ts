@@ -11,10 +11,26 @@ export interface AssetGoal {
   sort_order: number;
 }
 
+export type AllocationScope = 'long_term' | 'investments' | 'total';
+export type InvestorObjective = 'house' | 'long_term' | 'hybrid';
+export type RiskProfile = 'prudente' | 'bilanciato' | 'dinamico';
+
 export interface TargetAllocationConfig {
   mode: 'macro' | 'asset';
+  scope?: AllocationScope;
+  objective?: InvestorObjective;
+  riskProfile?: RiskProfile;
+  horizonYears?: number;
   macroTargets: Record<string, number>;
   assetTargets: Record<string, number>;
+}
+
+export interface AdvisorMessage {
+  id: string;
+  user_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
 }
 
 export interface UserSettings {
