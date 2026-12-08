@@ -341,6 +341,8 @@ export interface PacProjectionPoint {
   pessimisticValue?: number;
   optimisticValue?: number;
   baselineValue?: number;
+  milestoneBranches?: Record<string, number>;
+  milestoneRealBranches?: Record<string, number>;
   gain: number;
 }
 
@@ -453,9 +455,21 @@ export function simulatePacProjection(params: {
   let currentMonthly = Math.max(0, monthlyContribution);
   let monthsToTarget: number | null = targetAmount > 0 && balance >= targetAmount ? 0 : null;
   const milestoneSummaries: HouseMilestoneSummary[] = [];
+  const activeBranches: Array<{ id: string; balance: number; monthlyContribution: number }> = [];
 
   const deflate = (val: number, yrFloat: number) =>
     inflAnnual > 0 ? val / Math.pow(1 + inflAnnual, yrFloat) : val;
+
+  const buildBranchSnapshots = (yrFloat: number) => {
+    if (activeBranches.length === 0) return {};
+    const milestoneBranches: Record<string, number> = {};
+    const milestoneRealBranches: Record<string, number> = {};
+    for (const br of activeBranches) {
+      milestoneBranches[br.id] = Math.round(br.balance);
+      milestoneRealBranches[br.id] = Math.round(deflate(br.balance, yrFloat));
+    }
+    return { milestoneBranches, milestoneRealBranches };
+  };
 
   const points: PacProjectionPoint[] = [
     {
@@ -478,6 +492,9 @@ export function simulatePacProjection(params: {
     optBalance = optBalance * (1 + optMonthlyRate) + currentMonthly;
     baselineBalance = baselineBalance * (1 + monthlyRate) + Math.max(0, monthlyContribution);
     contributed += currentMonthly;
+    for (const br of activeBranches) {
+      br.balance = br.balance * (1 + monthlyRate) + br.monthlyContribution;
+    }
 
     if (m % 12 === 0 && annualExtra > 0) {
       balance += annualExtra;
@@ -485,10 +502,23 @@ export function simulatePacProjection(params: {
       optBalance += annualExtra;
       baselineBalance += annualExtra;
       contributed += annualExtra;
+      for (const br of activeBranches) {
+        br.balance += annualExtra;
+      }
     }
 
     if (hasMilestones) {
       const dueNow = activeMilestones.filter((ms) => Math.round(ms.year * 12) === m);
+      if (dueNow.length > 0) {
+        const first = dueNow[0];
+        if (!activeBranches.some((b) => b.id === first.id)) {
+          activeBranches.push({
+            id: first.id,
+            balance,
+            monthlyContribution: currentMonthly,
+          });
+        }
+      }
       if (dueNow.length > 0 && m % 12 === 0) {
         const yr = m / 12;
         points.push({
@@ -501,11 +531,19 @@ export function simulatePacProjection(params: {
           pessimisticValue: Math.round(pessBalance),
           optimisticValue: Math.round(optBalance),
           baselineValue: Math.round(baselineBalance),
+          ...buildBranchSnapshots(yr),
           gain: Math.round(balance - contributed),
         });
       }
       for (const ms of dueNow) {
         const balanceBefore = balance;
+        if (!activeBranches.some((b) => b.id === ms.id)) {
+          activeBranches.push({
+            id: ms.id,
+            balance: balanceBefore,
+            monthlyContribution: currentMonthly,
+          });
+        }
         const shortfallEur = Math.max(0, ms.amountEur - balanceBefore);
         balance = Math.max(0, balanceBefore - ms.amountEur);
         pessBalance = Math.max(0, pessBalance - ms.amountEur);
@@ -544,6 +582,7 @@ export function simulatePacProjection(params: {
         pessimisticValue: Math.round(pessBalance),
         optimisticValue: Math.round(optBalance),
         ...(hasMilestones ? { baselineValue: Math.round(baselineBalance) } : {}),
+        ...buildBranchSnapshots(yr),
         gain: Math.round(balance - contributed),
       });
     }

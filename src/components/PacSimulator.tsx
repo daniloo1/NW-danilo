@@ -333,6 +333,30 @@ export function PacSimulator({
     ],
   );
 
+  const chartData = useMemo(
+    () =>
+      sim.points.map((pt) => {
+        const flat: Record<string, number | string | undefined> = {
+          yearIndex: pt.yearIndex,
+          yearFloat: pt.yearFloat,
+          label: pt.label,
+          contributed: pt.contributed,
+          value: pt.value,
+          realValue: pt.realValue,
+          baselineValue: pt.baselineValue,
+          gain: pt.gain,
+        };
+        const branches = showRealValue ? pt.milestoneRealBranches : pt.milestoneBranches;
+        if (branches) {
+          for (const [id, val] of Object.entries(branches)) {
+            flat[`branch_${id}`] = val;
+          }
+        }
+        return flat;
+      }),
+    [sim.points, showRealValue],
+  );
+
   return (
     <div className="space-y-6">
       <div className="lg-card p-5 space-y-5">
@@ -759,7 +783,7 @@ export function PacSimulator({
         {/* Projection Area Chart */}
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={sim.points} margin={{ top: 18, right: 12, left: 0, bottom: 4 }}>
+            <AreaChart data={chartData} margin={{ top: 22, right: 12, left: 0, bottom: 4 }}>
               <defs>
                 <linearGradient id="simValGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#30D158" stopOpacity={0.28} />
@@ -792,7 +816,6 @@ export function PacSimulator({
                   borderRadius: '14px',
                   color: '#f4f4f5',
                 }}
-                itemStyle={{ color: '#f4f4f5' }}
                 labelStyle={{ color: '#a1a1aa' }}
                 labelFormatter={(val) => {
                   const num = Number(val);
@@ -802,7 +825,7 @@ export function PacSimulator({
                 }}
                 formatter={(val: number) => formatEur(val, 0)}
               />
-              {sim.milestoneSummaries.map((s) => (
+              {sim.milestoneSummaries.map((s, idx) => (
                 <ReferenceLine
                   key={`ref-${s.id}-${s.year}`}
                   x={s.year}
@@ -812,22 +835,25 @@ export function PacSimulator({
                   label={{
                     value: `${s.name} (-${formatEur(s.amountEur ?? 0, 0)})`,
                     position: 'insideTopRight',
+                    dy: sim.milestoneSummaries.length > 1 && idx % 2 === 1 ? 14 : 0,
                     fill: s.color ?? '#7dd3fc',
                     fontSize: 10,
                   }}
                 />
               ))}
-              {hasActiveMilestones && (
+              {sim.milestoneSummaries.map((s) => (
                 <Area
+                  key={`branch-${s.id}-${s.year}`}
                   type="linear"
-                  dataKey="baselineValue"
-                  name="Senza Milestone"
-                  stroke="#38bdf8"
+                  dataKey={`branch_${s.id}`}
+                  name={`Senza ${s.name}`}
+                  stroke={s.color ?? '#38bdf8'}
                   strokeDasharray="4 4"
                   strokeWidth={1.75}
                   fill="transparent"
+                  connectNulls={false}
                 />
-              )}
+              ))}
               <Area
                 type="linear"
                 dataKey={showRealValue ? 'realValue' : 'value'}

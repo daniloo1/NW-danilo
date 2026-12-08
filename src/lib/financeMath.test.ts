@@ -220,6 +220,59 @@ describe('simulatePacProjection', () => {
     expect(res.realFinalValue).toBeLessThan(res.finalValue);
   });
 
+  it('tracks independent counterfactual projection branches for multiple milestones', () => {
+    const res = simulatePacProjection({
+      initialCapital: 20000,
+      monthlyContribution: 1000,
+      annualExtra: 0,
+      annualReturnPct: 0,
+      years: 5,
+      milestones: [
+        {
+          id: 'car',
+          name: 'Auto Nuova',
+          year: 1,
+          amountEur: 18000,
+          color: '#f59e0b',
+          enabled: true,
+        },
+        {
+          id: 'house',
+          name: 'Acquisto Casa',
+          year: 3,
+          amountEur: 30000,
+          color: '#38bdf8',
+          enabled: true,
+        },
+      ],
+    });
+
+    const p0 = res.points.find((p) => p.yearFloat === 0)!;
+    const p1Pre = res.points.find((p) => p.yearFloat === 0.999)!;
+    const p2 = res.points.find((p) => p.yearFloat === 2)!;
+    const p3Pre = res.points.find((p) => p.yearFloat === 2.999)!;
+    const p5 = res.points.find((p) => p.yearFloat === 5)!;
+
+    // Before Year 1: no branches exist
+    expect(p0.milestoneBranches).toBeUndefined();
+    // At Year 1 pre-drop: 'car' branch starts at 32000, 'house' not yet started
+    expect(p1Pre.milestoneBranches?.car).toBe(32000);
+    expect(p1Pre.milestoneBranches?.house).toBeUndefined();
+    // At Year 2: 'car' = 44000, 'house' still undefined
+    expect(p2.milestoneBranches?.car).toBe(44000);
+    expect(p2.milestoneBranches?.house).toBeUndefined();
+    // At Year 3 pre-drop: 'house' branch starts right at pre-drop balance (32000 - 18000 + 24000 = 38000)
+    expect(p3Pre.milestoneBranches?.house).toBe(38000);
+    // At Year 5:
+    // - Without Car (and House): 20000 + 60*1000 = 80000
+    // - With Car, without House: 38000 + 24*1000 = 62000
+    // - With Both: 8000 + 24*1000 = 32000
+    expect(p5.milestoneBranches?.car).toBe(80000);
+    expect(p5.milestoneBranches?.house).toBe(62000);
+    expect(p5.value).toBe(32000);
+    expect(p5.milestoneRealBranches?.house).toBeLessThan(p5.milestoneBranches!.house);
+  });
+
   it('propagates macro targets to individual assets prioritizing Core ETFs over single stocks', () => {
     const mkPos = (id: string, name: string, ticker: string, type: string, val: number) => ({
       asset: {
