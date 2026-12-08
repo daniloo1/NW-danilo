@@ -17,6 +17,9 @@ const ExpenseAnalysisPage = lazy(() =>
 const PortfolioPage = lazy(() =>
   import('./pages/PortfolioPage').then((m) => ({ default: m.PortfolioPage })),
 );
+const StrategyPage = lazy(() =>
+  import('./pages/StrategyPage').then((m) => ({ default: m.StrategyPage })),
+);
 const IncomePage = lazy(() =>
   import('./pages/IncomePage').then((m) => ({ default: m.IncomePage })),
 );
@@ -56,6 +59,7 @@ function AppRoutes() {
           <Route path="/spese" element={<ExpensesPage />} />
           <Route path="/analisi" element={<ExpenseAnalysisPage />} />
           <Route path="/portafoglio" element={<PortfolioPage />} />
+          <Route path="/strategia" element={<StrategyPage />} />
           <Route path="/entrate" element={<IncomePage />} />
           <Route path="/storico" element={<SnapshotsPage />} />
           <Route path="/impostazioni" element={<SettingsPage />} />

@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowDownCircle,
   ArrowUpCircle,
   Check,
   CheckCircle2,
+  Compass,
   Landmark,
   Pencil,
   Plus,
@@ -16,8 +18,6 @@ import { useFinance } from '../context/FinanceContext';
 import { useFeedback } from '../context/FeedbackContext';
 import { lookupYahooTicker, supabase } from '../lib/supabase';
 import { calculateSellPreview, formatEur, formatPct, formatQty, SUPPORTED_YEARS } from '../lib/financeMath';
-import { PacSimulator } from '../components/PacSimulator';
-import { PortfolioAnalytics } from '../components/PortfolioAnalytics';
 import { LiquidSelect } from '../components/LiquidSelect';
 import { EurAmount } from '../components/EurAmount';
 import type { AssetBucket, BankBucket, ComputedPosition } from '../types/finance';
@@ -43,7 +43,7 @@ export function PortfolioPage() {
   } = useFinance();
   const { toast, confirmDialog } = useFeedback();
 
-  const [tab, setTab] = useState<'active' | 'closed' | 'log' | 'liquidity' | 'analytics' | 'simulator'>('active');
+  const [tab, setTab] = useState<'active' | 'closed' | 'log' | 'liquidity'>('active');
   const [logFilterYear, setLogFilterYear] = useState<string>(() => String(selectedYear));
   const [logFilterMonth, setLogFilterMonth] = useState<string>('ALL');
 
@@ -549,24 +549,31 @@ export function PortfolioPage() {
       </div>
 
       {/* Sub-navigation tabs — Apple Liquid Glass Opaque */}
-      <div className="lg-segmented w-full sm:w-fit">
-        {[
-          { id: 'active', label: `Attive (${activePositions.length})` },
-          { id: 'closed', label: `Chiuse (${closedPositions.length})` },
-          { id: 'log', label: `Movimenti (${assetTransactions.length})` },
-          { id: 'liquidity', label: 'Liquidità & PAC' },
-          { id: 'analytics', label: 'Analisi & Target' },
-          { id: 'simulator', label: 'Simulatore PAC' },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id as typeof tab)}
-            className={`lg-segmented-btn ${tab === t.id ? 'lg-segmented-btn-active' : ''}`}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="lg-segmented w-full sm:w-fit">
+          {[
+            { id: 'active', label: `Attive (${activePositions.length})` },
+            { id: 'closed', label: `Chiuse (${closedPositions.length})` },
+            { id: 'log', label: `Movimenti (${assetTransactions.length})` },
+            { id: 'liquidity', label: 'Liquidità & PAC' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id as typeof tab)}
+              className={`lg-segmented-btn ${tab === t.id ? 'lg-segmented-btn-active' : ''}`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <Link
+          to="/strategia"
+          className="lg-btn lg-btn-secondary h-9 px-3.5 text-xs shrink-0 justify-center"
+        >
+          <Compass className="h-3.5 w-3.5 text-[#30D158]" />
+          Strategia &amp; Simulatore PAC
+        </Link>
       </div>
 
       {tab === 'active' && (
@@ -1356,9 +1363,6 @@ export function PortfolioPage() {
           </div>
         </div>
       )}
-
-      {tab === 'analytics' && <PortfolioAnalytics />}
-      {tab === 'simulator' && <PacSimulator />}
 
       {/* Modal: Add New Asset */}
       {showAddAsset && (
